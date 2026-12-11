@@ -13,7 +13,7 @@ env:
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,8 +43,12 @@ jobs:
         run: bun run lint
 
   database-and-runtime:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
+      - name: Reserve local Supabase ports before pulling images
+        run: |
+          reserved=$(sysctl -n net.ipv4.ip_local_reserved_ports)
+          sudo sysctl -w "net.ipv4.ip_local_reserved_ports=${reserved:+$reserved,}34681,55340-55344"
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - uses: supabase/setup-cli@v1
