@@ -41,3 +41,15 @@ jobs:
 
       - name: Lint
         run: bun run lint
+
+  database-and-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.118.0
+      - run: bun install --frozen-lockfile
+      - run: supabase start -x realtime,imgproxy,logflare,vector,studio,postgres-meta,edge-runtime > "$RUNNER_TEMP/stickies-supabase.log"
+      - run: bash scripts/verify-local-release.sh

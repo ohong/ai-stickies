@@ -1,3 +1,5 @@
+import { PACK_PRICE } from "@/src/constants/pack-price";
+
 const features = [
   {
     step: "1",
@@ -14,7 +16,7 @@ const features = [
     step: "2",
     title: "Choose Your Style",
     description:
-      "Pick from 5 artistic styles - from detailed cartoon portraits to cute chibi characters.",
+      "Preview five styles for free and choose your favorite.",
     icon: (
       <svg className="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
@@ -23,9 +25,9 @@ const features = [
   },
   {
     step: "3",
-    title: "AI Generation",
+    title: "Get Your Pack",
     description:
-      "Our advanced AI creates 10 unique stickers with various expressions, poses, and emotions.",
+      `Buy 10 personalized stickers in your chosen style for ${PACK_PRICE}.`,
     icon: (
       <svg className="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -36,7 +38,7 @@ const features = [
     step: "4",
     title: "Download & Share",
     description:
-      "Get LINE-ready stickers instantly. Use them personally or sell on LINE Creators Market.",
+      "Download your stickers to send individually or export eight for LINE Creators Market.",
     icon: (
       <svg className="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />

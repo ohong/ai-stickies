@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cleanupExpiredSessions } from '@/src/lib/services/session-cleanup'
 
+
+export const maxDuration = 300
 export const runtime = 'nodejs'
 
 export async function GET(request: NextRequest) {

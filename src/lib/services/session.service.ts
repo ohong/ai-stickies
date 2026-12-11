@@ -23,7 +23,7 @@ interface QuotaMutationResult {
 export async function getSession(sessionId: string): Promise<Session | null> {
   const supabase = createAdminClient()
   const { data, error } = await supabase
-    .from('sessions')
+    .from('session_usage')
     .select('*')
     .eq('id', sessionId)
     .single()
@@ -35,14 +35,13 @@ export async function getSession(sessionId: string): Promise<Session | null> {
 /**
  * Create a new session in database
  */
-async function createSession(userId?: string): Promise<Session> {
+async function createSession(): Promise<Session> {
   const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('sessions')
     .insert({
       generation_count: 0,
       max_generations: sessionConfig.maxGenerations,
-      ...(userId ? { user_id: userId } : {}),
     })
     .select()
     .single()
@@ -71,9 +70,22 @@ export async function setSessionCookie(sessionId: string): Promise<void> {
 /**
  * Get session ID from cookies
  */
-export async function getSessionIdFromCookie(): Promise<string | null> {
+export async function readSessionCookie(): Promise<string | null> {
   const cookieStore = await cookies()
   return cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null
+}
+
+export async function getSessionFromCookie(): Promise<Session | null> {
+  const id = await readSessionCookie()
+  if (!id) return null
+  const session = await getSession(id)
+  if (!session || session.cleanup_claimed_at) return null
+  if (!session.user_id) return session
+  return (await getUser())?.id === session.user_id ? session : null
+}
+
+export async function getSessionIdFromCookie(): Promise<string | null> {
+  return (await getSessionFromCookie())?.id ?? null
 }
 
 /**
@@ -93,7 +105,10 @@ export async function getOrCreateSession(): Promise<Session> {
       return session
     }
     // Authenticated user with no session — create one linked to their account
-    const newSession = await createSession(user.id)
+    const db = createAdminClient()
+    const { data: id } = await db.rpc('ensure_account_session', { p_user: user.id, p_limit: sessionConfig.maxGenerations }).throwOnError()
+    const newSession = await getSession(id)
+    if (!newSession) throw new Error('Could not load account session')
     await setSessionCookie(newSession.id)
     return newSession
   }
@@ -104,7 +119,7 @@ export async function getOrCreateSession(): Promise<Session> {
 
   if (sessionId) {
     const session = await getSession(sessionId)
-    if (session) {
+    if (session && !session.user_id && !session.cleanup_claimed_at) {
       // Update last_active_at
       await touchSession(sessionId)
       return session
@@ -124,7 +139,7 @@ export async function getOrCreateSession(): Promise<Session> {
 export async function getSessionByUserId(userId: string): Promise<Session | null> {
   const supabase = createAdminClient()
   const { data, error } = await supabase
-    .from('sessions')
+    .from('session_usage')
     .select('*')
     .eq('user_id', userId)
     .order('last_active_at', { ascending: false })
@@ -259,17 +274,17 @@ export async function getSessionHistory(sessionId: string): Promise<Generation[]
 export async function getSessionHistoryForActor(
   sessionId: string,
   userId?: string | null
-): Promise<Generation[]> {
+): Promise<(Generation & { sticker_packs: { ready: boolean }[] })[]> {
   const supabase = createAdminClient()
   let query = supabase
     .from('generations')
-    .select('*')
+    .select('*, sticker_packs(ready)')
     .order('created_at', { ascending: false })
 
   if (userId) {
-    query = query.or(`session_id.eq.${sessionId},user_id.eq.${userId}`)
+    query = query.eq('user_id',userId)
   } else {
-    query = query.eq('session_id', sessionId)
+    query = query.eq('session_id', sessionId).is('user_id',null)
   }
 
   const { data, error } = await query

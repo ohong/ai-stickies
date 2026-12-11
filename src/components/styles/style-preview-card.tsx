@@ -2,7 +2,6 @@
 
 import Image from 'next/image'
 import { Check } from 'lucide-react'
-import { Card } from '@/components/ui/card'
 import { cn } from '@/src/lib/utils/cn'
 
 interface StylePreviewCardProps {
@@ -11,7 +10,8 @@ interface StylePreviewCardProps {
   description: string
   previewUrl: string | null
   isSelected: boolean
-  onToggle: (id: string) => void
+  onSelect: (id: string) => void
+  disabled?: boolean
   isLoading?: boolean
 }
 
@@ -21,32 +21,29 @@ export function StylePreviewCard({
   description,
   previewUrl,
   isSelected,
-  onToggle,
-  isLoading,
+  onSelect,
+  isLoading, disabled,
 }: StylePreviewCardProps) {
   return (
-    <Card
-      role="checkbox"
-      aria-checked={isSelected}
-      aria-label={`${styleName} style${isSelected ? ' (selected)' : ''}`}
-      tabIndex={isLoading ? -1 : 0}
-      onClick={() => !isLoading && onToggle(id)}
-      onKeyDown={(e) => {
-        if (isLoading) return
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onToggle(id)
-        }
-      }}
+    <label
       className={cn(
-        'relative overflow-hidden cursor-pointer',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+        'relative overflow-hidden cursor-pointer rounded-xl border bg-card',
+        'has-focus-visible:ring-2 has-focus-visible:ring-primary has-focus-visible:ring-offset-2',
         isSelected
           ? 'ring-2 ring-primary ring-offset-2 bg-secondary/50'
           : 'hover:ring-1 hover:ring-border',
-        isLoading && 'opacity-50 cursor-not-allowed'
+        (isLoading || disabled) && 'opacity-50 cursor-not-allowed'
       )}
     >
+      <input
+        type="radio"
+        name="sticker-style"
+        aria-label={`${styleName} style`}
+        checked={isSelected}
+        disabled={disabled || isLoading}
+        onChange={() => onSelect(id)}
+        className="absolute inset-0 z-20 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      />
       <div
         className={cn(
           'absolute top-3 right-3 z-10 size-6 rounded-full',
@@ -86,6 +83,6 @@ export function StylePreviewCard({
         <h3 className="font-semibold text-sm sm:text-base text-foreground mb-0.5 sm:mb-1">{styleName}</h3>
         <p className="text-xs sm:text-sm text-muted-foreground line-clamp-2">{description}</p>
       </div>
-    </Card>
+    </label>
   )
 }

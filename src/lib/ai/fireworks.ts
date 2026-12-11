@@ -186,7 +186,7 @@ Style modifiers: ${styleModifiers}
 Character description: ${photoDescription}
 ${personalContext ? `Personal context: ${personalContext}` : ''}
 
-Generate a prompt for a friendly, neutral expression sticker that showcases this style.
+Generate a prompt for a a welcoming wave with a warm look into the camera that showcases this style.
 Requirements:
 - Transparent background (mandatory)
 - Character centered, upper body or face close-up
@@ -218,19 +218,15 @@ ${personalContext ? `Character context: ${personalContext}` : ''}
 Emotions to cover (one per sticker):
 ${emotionList}
 
-Text language: ${textLanguage}
-Text guidelines:
-- About 60% of stickers should be graphics-only (no text)
-- About 40% can include short text (1-3 words max)
-- Text must be in ${textLanguage}
-- Text should match the emotion
+The app adds separate ${textLanguage} captions. Always return hasText false and textContent null. Never put lettering or symbols that resemble text into the art.
 
-Image guidelines (LINE requirements):
-- ALWAYS specify transparent background
-- Character centered, upper body or face close-up (avoid tiny full-body)
-- 10px margin from edges
-- Bold outlines for small chat visibility
-- Suited for daily messaging conversations
+Treat each reaction as its own real chat reply. Use the supplied scene as the starting point and adapt one detail to the user's interests when it strengthens the reaction. Keep the same face, signature colors and rendering style. Make each pose clearly different from the others.
+
+Image guidelines:
+- The scene must work without text at small chat size.
+- Describe one distinct gesture, a readable expression and at most one oversized prop or motion accent.
+- Favor strong silhouettes, clean contrast, a large face and visible hands when the gesture needs them.
+- Use one character, ample edge clearance and a transparent background. Skip scenery, duplicate figures and sticker sheets.
 
 For each sticker, output in this exact JSON format:
 [
@@ -275,13 +271,10 @@ function parseStickerPrompts(response: string): StickerPrompt[] {
       throw new Error('Response is not an array')
     }
 
-    return parsed.map(p => ({
-      emotion: String(p.emotion ?? 'unknown'),
-      scene: String(p.scene ?? ''),
-      promptText: String(p.promptText ?? ''),
-      hasText: Boolean(p.hasText),
-      textContent: p.textContent ? String(p.textContent) : null,
-    }))
+    return parsed.filter(p => p && typeof p.emotion === 'string' &&
+      typeof p.scene === 'string' && p.scene.trim() && typeof p.promptText === 'string' && p.promptText.trim() && typeof p.hasText === 'boolean' &&
+      (p.hasText ? typeof p.textContent === 'string' && p.textContent.trim() && p.textContent.length <= 40 : p.textContent === null))
+
   } catch (error) {
     throw new FireworksError(
       `Failed to parse prompts: ${error instanceof Error ? error.message : 'Unknown'}`,

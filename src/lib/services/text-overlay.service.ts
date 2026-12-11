@@ -22,11 +22,11 @@ export interface TextOverlayOptions {
 
 const DEFAULT_OPTIONS: Required<TextOverlayOptions> = {
   language: 'en',
-  fontSize: 32,
+  fontSize: 38,
   fontWeight: 'bold',
   color: '#FFFFFF',
   outlineColor: '#000000',
-  outlineWidth: 2,
+  outlineWidth: 4,
   position: 'bottom',
   padding: 16,
   maxWidth: 350, // Slightly less than sticker width for padding
@@ -54,6 +54,9 @@ export async function addTextOverlay(
   const metadata = await sharp(buffer).metadata()
   const width = metadata.width || STICKER_DIMENSIONS.width
   const height = metadata.height || STICKER_DIMENSIONS.height
+
+  opts.maxWidth = Math.min(opts.maxWidth, Math.max(1, width - 2 * opts.padding))
+  opts.fontSize = calculateOptimalFontSize(text, opts.maxWidth, opts.fontSize, 6)
 
   // Get font for language
   const fontFamily = SUPPORTED_FONTS[opts.language] || 'sans-serif'

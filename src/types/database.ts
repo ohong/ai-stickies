@@ -9,6 +9,8 @@ export interface Session {
   created_at: string
   last_active_at: string
   generation_count: number
+  cleanup_claimed_at?: string | null
+  quota_resets_at?: string | null
   max_generations: number
 }
 
@@ -27,6 +29,7 @@ export interface Generation {
   session_id: string
   user_id: string | null
   upload_id: string | null
+  captions?: string[]
   style_description: string | null
   personal_context: string | null
   language: Language
@@ -65,6 +68,7 @@ export interface StickerPack {
   style_name: string
   zip_storage_path: string | null
   marketplace_zip_path: string | null
+  ready?: boolean
   is_public: boolean
   share_slug: string | null
   view_count: number
@@ -76,6 +80,7 @@ export interface Sticker {
   id: string
   pack_id: string
   storage_path: string
+  artwork_path?: string | null
   sequence_number: number
   emotion: string | null
   has_text: boolean

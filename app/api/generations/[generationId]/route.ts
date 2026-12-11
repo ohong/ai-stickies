@@ -1,8 +1,14 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { getSessionIdFromCookie } from '@/src/lib/services/session.service'
 import { getGenerationWithPreviews } from '@/src/lib/services/generation.service'
 import { getUser } from '@/src/lib/services/auth.service'
+import { isStripeCheckoutConfigured } from '@/src/lib/config'
 
+import { runStickerJobs } from '@/src/lib/services/generation-jobs.service'
+import { getPackOrders } from '@/src/lib/services/pack-orders.service'
+import type { PackOrderStatus } from '@/src/types/pack-order'
+
+export const maxDuration = 300
 interface GenerationSuccessResponse {
   generation: {
     id: string
@@ -10,6 +16,9 @@ interface GenerationSuccessResponse {
     language: string
     createdAt: string
   }
+  completedStyleIds?: string[]
+  orders?: PackOrderStatus[]
+  checkoutAvailable: boolean
   previews: Array<{
     id: string
     styleName: string
@@ -53,7 +62,7 @@ export async function GET(
 
     // Verify ownership: auth user or cookie session
     const ownsViaAuth = user && result.generation.user_id === user.id
-    const ownsViaCookie = sessionId && result.generation.session_id === sessionId
+    const ownsViaCookie = !result.generation.user_id && sessionId && result.generation.session_id === sessionId
     if (!ownsViaAuth && !ownsViaCookie) {
       return NextResponse.json(
         { error: 'Access denied' },
@@ -61,6 +70,7 @@ export async function GET(
       )
     }
 
+    if (result.generation.status === 'processing') after(() => runStickerJobs(generationId))
     return NextResponse.json({
       generation: {
         id: result.generation.id,
@@ -68,6 +78,9 @@ export async function GET(
         language: result.generation.language,
         createdAt: result.generation.created_at,
       },
+      completedStyleIds: result.generation.sticker_packs?.filter((p: {ready:boolean}) => p.ready).map((p: {style_preview_id:string}) => p.style_preview_id),
+      orders: user && ownsViaAuth ? await getPackOrders(generationId, user.id) : [],
+      checkoutAvailable: isStripeCheckoutConfigured(),
       previews: result.previews,
     })
   } catch (error) {

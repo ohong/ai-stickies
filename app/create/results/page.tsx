@@ -6,8 +6,6 @@ import Link from 'next/link'
 import { ArrowLeft, Download, Sparkles, Store, Loader2, History } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import { SessionCounter } from '@/app/components/create/session-counter'
-import { useSession } from '@/src/hooks/use-session'
 import { useDownload } from '@/src/hooks/use-download'
 import { parseApiResponse } from '@/src/lib/utils/http'
 import { StickerPackCard, StickerPackCardSkeleton } from '@/src/components/results/sticker-pack-card'
@@ -18,6 +16,7 @@ import { PlatformExportModal } from '@/src/components/results/platform-export-mo
 import { Confetti } from '@/src/components/results/confetti'
 import { ShareButtons } from '@/app/components/results/share-buttons'
 import type { Platform } from '@/src/constants/platform-specs'
+import type { PackOrderStatus } from '@/src/types/pack-order'
 
 interface StickerData {
   id: string
@@ -33,13 +32,18 @@ interface PackData {
   styleName: string
   stickersCompleted: number
   stickers: StickerData[]
+  repairStatus?: string | null
+  ready: boolean
+  shareSlug: string | null
   zipUrl: string | null
 }
 
 interface ResultsData {
   status: 'pending' | 'processing' | 'completed' | 'failed'
   packs: PackData[]
-  remainingGenerations: number
+  orders?: PackOrderStatus[]
+  expectedPacks?: number
+  repairPending?: boolean
   errors: string[]
   totalStickersPerPack: number
 }
@@ -48,20 +52,23 @@ function ResultsContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const generationId = searchParams.get('generationId')
+  const selectedPreview = searchParams.get('selected')
+  const checkoutReturned = searchParams.get('checkout') === 'success'
 
+  const [revision, refreshResults] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [resultsData, setResultsData] = useState<ResultsData | null>(null)
+  const [retryError, setRetryError] = useState('')
+  const [retrying, setRetrying] = useState(false)
 
-  const [selectedSticker, setSelectedSticker] = useState<StickerData | null>(null)
-  const [selectedPackStickers, setSelectedPackStickers] = useState<StickerData[]>([])
-  const [currentStickerIndex, setCurrentStickerIndex] = useState(0)
+  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null)
   const [isStickerModalOpen, setIsStickerModalOpen] = useState(false)
   const [isMarketplaceModalOpen, setIsMarketplaceModalOpen] = useState(false)
   const [isPlatformModalOpen, setIsPlatformModalOpen] = useState(false)
   const [exportingPlatform, setExportingPlatform] = useState<Platform | null>(null)
 
-  useSession()
+  const [linePackId, setLinePackId] = useState<string>()
 
   const {
     isDownloading,
@@ -79,11 +86,14 @@ function ResultsContent() {
     if (!generationId) return
 
     let isMounted = true
-    let intervalId: ReturnType<typeof setInterval> | null = null
+    let timer: ReturnType<typeof setTimeout>
+    const paymentPollUntil = Date.now() + 60_000
 
     async function fetchResults() {
+      let shouldRetry = true
       try {
         const response = await fetch(`/api/generations/${generationId}/results`)
+        shouldRetry = response.status === 429 || response.status >= 500
         const data = await parseApiResponse<ResultsData>(
           response,
           'Failed to load results'
@@ -92,13 +102,16 @@ function ResultsContent() {
         setResultsData(data)
         setError(null)
 
-        if (data.status !== 'processing' && data.status !== 'pending' && intervalId) {
-          clearInterval(intervalId)
-          intervalId = null
+        const confirming = checkoutReturned && data.orders?.some(order =>
+          order.previewId === selectedPreview && order.purchaseStatus === 'pending')
+        if ((confirming && Date.now() < paymentPollUntil) || data.repairPending || data.status === 'processing' || data.status === 'pending' ||
+          data.orders?.some(order => order.jobStatus === 'queued' || order.jobStatus === 'running')) {
+          timer = setTimeout(fetchResults,2500)
         }
       } catch (err) {
         if (!isMounted) return
         setError(err instanceof Error ? err.message : 'Failed to load')
+        if (shouldRetry) timer = setTimeout(fetchResults, 5000)
       } finally {
         if (isMounted) {
           setIsLoading(false)
@@ -107,26 +120,34 @@ function ResultsContent() {
     }
 
     fetchResults()
-    intervalId = setInterval(fetchResults, 2500)
 
     return () => {
       isMounted = false
-      if (intervalId) {
-        clearInterval(intervalId)
-      }
+      clearTimeout(timer)
     }
-  }, [generationId])
+  }, [checkoutReturned, generationId, revision, selectedPreview])
 
-  const handleStickerClick = (sticker: StickerData, index: number, packStickers: StickerData[]) => {
-    setSelectedSticker(sticker)
-    setSelectedPackStickers(packStickers)
-    setCurrentStickerIndex(index)
-    setIsStickerModalOpen(true)
+  async function retryPack(previewId: string) {
+    setRetryError('')
+    setRetrying(true)
+    try {
+      const response = await fetch('/api/generate/packs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ generationId, previewId }),
+      })
+      await parseApiResponse(response, 'Could not restart your pack')
+      refreshResults(value => value + 1)
+    } catch (cause) {
+      setRetryError(cause instanceof Error ? cause.message : 'Could not restart your pack')
+    } finally {
+      setRetrying(false)
+    }
   }
 
-  const handleStickerNavigate = (index: number) => {
-    setCurrentStickerIndex(index)
-    setSelectedSticker(selectedPackStickers[index])
+  const handleStickerClick = (sticker: StickerData) => {
+    setSelectedStickerId(sticker.id)
+    setIsStickerModalOpen(true)
   }
 
   const handleDownloadPack = async (packId: string, packName: string) => {
@@ -139,21 +160,37 @@ function ResultsContent() {
     }
   }
 
-  const handleMarketplaceExport = async () => {
-    if (generationId) {
-      await downloadMarketplaceZip(generationId)
-      setIsMarketplaceModalOpen(false)
-    }
+  const handleMarketplaceExport = async (packId: string, ids: string[]) => {
+    if (await downloadMarketplaceZip(packId, ids)) setIsMarketplaceModalOpen(false)
   }
 
-  const handlePlatformExport = async (platform: Platform) => {
+  const handlePlatformExport = async (platform: Platform, packId: string) => {
     const packs = resultsData?.packs
     if (!packs || packs.length === 0) return
+    const pack = packs.find(p => p.id === packId)
+    if (!pack) return
+    if (platform === 'line') {
+      clearError()
+      setLinePackId(pack.id)
+      setIsPlatformModalOpen(false)
+      setIsMarketplaceModalOpen(true)
+      return
+    }
     setExportingPlatform(platform)
-    const pack = packs[0]
-    await downloadPlatformExport(pack.id, pack.styleName, platform)
+    const downloaded = await downloadPlatformExport(pack.id, pack.styleName, platform)
     setExportingPlatform(null)
-    setIsPlatformModalOpen(false)
+    if (downloaded) setIsPlatformModalOpen(false)
+  }
+
+  const openMarketplace = () => {
+    clearError()
+    setLinePackId(undefined)
+    setIsMarketplaceModalOpen(true)
+  }
+
+  const openPlatformExport = () => {
+    clearError()
+    setIsPlatformModalOpen(true)
   }
 
   if (isLoading && generationId) {
@@ -170,7 +207,7 @@ function ResultsContent() {
                 </div>
                 <span className="font-bold text-foreground">AI Stickies</span>
               </Link>
-              <SessionCounter />
+              <Link href="/history" className="text-sm text-muted-foreground hover:underline">History</Link>
             </div>
           </div>
         </header>
@@ -189,7 +226,7 @@ function ResultsContent() {
     )
   }
 
-  if (error || !resultsData) {
+  if (!resultsData) {
     return (
       <div className="min-h-dvh bg-background flex flex-col items-center justify-center px-4">
         <div className="text-center max-w-md">
@@ -211,17 +248,26 @@ function ResultsContent() {
     )
   }
 
-  const { packs, status, totalStickersPerPack } = resultsData
+  const { packs, status, totalStickersPerPack, orders = [] } = resultsData
+  const confirming = checkoutReturned && orders.some(order =>
+    order.previewId === selectedPreview && order.purchaseStatus === 'pending')
+  const failedOrders = orders.filter(order => order.purchaseStatus === 'paid' && order.jobStatus === 'failed')
+  const readyPacks = packs.filter(p => p.ready)
   const totalStickers = packs.reduce((sum, pack) => sum + pack.stickers.length, 0)
-  const expectedStickers = Math.max(packs.length * totalStickersPerPack, totalStickersPerPack)
+  const expectedStickers = Math.max((resultsData.expectedPacks ?? packs.length) * totalStickersPerPack, totalStickersPerPack)
   const progressValue = status === 'completed'
     ? 100
     : Math.min(100, Math.round((totalStickers / expectedStickers) * 100))
-  const isProcessing = status === 'processing' || status === 'pending'
+  const isProcessing = status === 'processing' || status === 'pending' ||
+    orders.some(order => order.jobStatus === 'queued' || order.jobStatus === 'running')
 
+  const activePack = packs.find(p => p.stickers.some(s => s.id === selectedStickerId))
+  const selectedPackStickers = activePack?.stickers ?? []
+  const currentStickerIndex = selectedPackStickers.findIndex(s => s.id === selectedStickerId)
+  const selectedSticker = selectedPackStickers[currentStickerIndex] ?? null
   return (
     <div className="min-h-dvh bg-background">
-      {status === 'completed' && <Confetti />}
+      {status === 'completed' && readyPacks.length > 0 && !confirming && <Confetti />}
 
       <header className="fixed top-0 left-0 right-0 z-40 bg-background/80 backdrop-blur-sm border-b border-border">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
@@ -234,7 +280,7 @@ function ResultsContent() {
               </div>
               <span className="font-bold text-foreground">AI Stickies</span>
             </Link>
-            <SessionCounter />
+            <Link href="/history" className="text-sm text-muted-foreground hover:underline">History</Link>
           </div>
         </div>
       </header>
@@ -242,23 +288,36 @@ function ResultsContent() {
       <main className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-44 sm:pb-12">
         <div className="text-center mb-6 sm:mb-8">
           <span className="text-primary font-medium text-xs sm:text-sm uppercase tracking-widest">
-            {isProcessing ? 'Generating' : status === 'failed' ? 'Needs attention' : 'Complete'}
+            {confirming ? 'Payment' : isProcessing ? 'Generating' : status === 'failed' ? 'Needs attention' : 'Complete'}
           </span>
           <h1 className="mt-1 sm:mt-2 text-2xl sm:text-3xl md:text-4xl font-bold text-foreground mb-2 sm:mb-3 text-balance">
-            {isProcessing
-              ? 'Making Your Sticker Packs'
+            {confirming
+              ? 'Confirming your payment'
+              : isProcessing
+              ? 'Making your stickers'
               : status === 'failed'
                 ? 'Sticker Pack Generation Failed'
-                : 'Your Sticker Packs Are Ready'}
+                : readyPacks.length === 1 ? 'Your Sticker Pack Is Ready' : 'Your Sticker Packs Are Ready'}
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto text-pretty">
-            {isProcessing
+            {confirming
+              ? 'Your pack will start when Stripe confirms your payment.'
+              : isProcessing
               ? `${totalStickers} sticker${totalStickers !== 1 ? 's' : ''} finished so far. You can refresh this page safely.`
               : status === 'failed'
-                ? 'No credits were kept for this failed generation. Go back to styles and try again.'
+                ? (failedOrders.length ? 'Your purchase is saved.' : 'We couldn’t finish this pack.')
                 : `${packs.length} pack${packs.length !== 1 ? 's' : ''} with ${totalStickers} stickers generated.`}
           </p>
         </div>
+
+        {confirming && generationId && (
+          <div className="mb-5 flex flex-wrap justify-center gap-3">
+            <Button variant="outline" onClick={() => refreshResults(value => value + 1)}>Check payment status</Button>
+            <Button asChild variant="ghost">
+              <Link href={`/create/styles?${new URLSearchParams({ generationId, selected: selectedPreview ?? '' })}`}>Return to previews</Link>
+            </Button>
+          </div>
+        )}
 
         {isProcessing && (
           <div className="mb-5 rounded-xl border border-border bg-card p-4">
@@ -277,13 +336,14 @@ function ResultsContent() {
                 </div>
               )) : (
                 <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-                  Preparing your selected styles...
+                  Preparing your stickers...
                 </div>
               )}
             </div>
           </div>
         )}
 
+        {error && <p role="status">Reconnecting to get the latest results.</p>}
         {resultsData.errors.length > 0 && (
           <div className="mb-4 sm:mb-6 rounded-xl border border-destructive/20 bg-destructive/10 p-3 sm:p-4">
             <p className="text-sm font-medium text-destructive">Some stickers need another try</p>
@@ -295,7 +355,22 @@ function ResultsContent() {
           </div>
         )}
 
-        {status === 'failed' && generationId && (
+        {failedOrders.map(order => (
+          <section key={order.orderId} className="mb-4 rounded-xl border border-border bg-card p-4">
+            <h2 className="font-semibold">{order.styleName} pack needs another try</h2>
+            {order.canRetry && (
+              <Button className="mt-3" onClick={() => retryPack(order.previewId)} disabled={retrying}>
+                {retrying ? 'Restarting...' : 'Retry purchased pack'}
+              </Button>
+            )}
+            <p className="mt-3 text-sm text-muted-foreground">
+              If you need help with this purchase, <a className="underline" href="https://github.com/ohong/ai-stickies/issues">contact the project</a> and include order {order.orderId}.
+            </p>
+            {retryError && <p role="alert" className="mt-2 text-sm text-destructive">{retryError}</p>}
+          </section>
+        ))}
+
+        {!failedOrders.length && resultsData.errors.length > 0 && generationId && (
           <div className="mb-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button size="lg" onClick={() => router.push(`/create/styles?generationId=${generationId}`)}>
               <Sparkles className="size-4 mr-2" />
@@ -323,32 +398,33 @@ function ResultsContent() {
                 packId={pack.id}
                 styleName={pack.styleName}
                 stickers={pack.stickers}
-                onStickerClick={(sticker, index) => handleStickerClick(sticker, index, pack.stickers)}
-                onDownload={() => handleDownloadPack(pack.id, pack.styleName)}
+                onStickerClick={handleStickerClick}
+                onDownload={pack.ready ? () => handleDownloadPack(pack.id, pack.styleName) : undefined}
                 isDownloading={isDownloading}
                 currentDownload={currentDownload}
               />
-              <ShareButtons packId={pack.id} shareSlug={null} packName={pack.styleName} />
+              {pack.repairStatus && <p role="status" className="text-sm">{pack.repairStatus === 'done' ? 'Sticker redrawn.' : pack.repairStatus === 'failed' ? 'Redraw failed. Your original sticker is available.' : 'Redrawing your sticker...'}</p>}
+              {pack.ready && <ShareButtons packId={pack.id} shareSlug={pack.shareSlug} packName={pack.styleName} />}
             </div>
           ))}
         </div>
 
         {/* Desktop action buttons */}
-        {!isProcessing && packs.length > 0 && (
+        {!isProcessing && readyPacks.length > 0 && (
         <div className="hidden sm:flex flex-col sm:flex-row items-center justify-center gap-4">
           <DownloadAllButton
             onDownload={handleDownloadAll}
             isDownloading={isDownloading}
             currentDownload={currentDownload}
-            packCount={packs.length}
+            packCount={readyPacks.length}
           />
 
-          <Button variant="outline" size="lg" onClick={() => setIsPlatformModalOpen(true)} className="min-w-[200px]">
+          <Button variant="outline" size="lg" onClick={openPlatformExport} className="min-w-[200px]">
             <Download className="size-4 mr-2" />
             Export for...
           </Button>
 
-          <Button variant="outline" size="lg" onClick={() => setIsMarketplaceModalOpen(true)} className="min-w-[200px]">
+          <Button variant="outline" size="lg" onClick={openMarketplace} className="min-w-[200px]">
             <Store className="size-4 mr-2" />
             LINE Marketplace
           </Button>
@@ -368,19 +444,19 @@ function ResultsContent() {
       </main>
 
       {/* Mobile sticky bottom bar */}
-      {!isProcessing && packs.length > 0 && (
+      {!isProcessing && readyPacks.length > 0 && (
       <div className="fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-sm border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
         <div className="flex gap-2">
           <DownloadAllButton
             onDownload={handleDownloadAll}
             isDownloading={isDownloading}
             currentDownload={currentDownload}
-            packCount={packs.length}
+            packCount={readyPacks.length}
           />
-          <Button variant="outline" onClick={() => setIsPlatformModalOpen(true)} className="shrink-0">
+          <Button variant="outline" aria-label="Export for a messaging platform" onClick={openPlatformExport} className="shrink-0">
             <Download className="size-4" />
           </Button>
-          <Button variant="outline" onClick={() => setIsMarketplaceModalOpen(true)} className="shrink-0">
+          <Button variant="outline" aria-label="LINE Marketplace" onClick={openMarketplace} className="shrink-0">
             <Store className="size-4" />
           </Button>
         </div>
@@ -409,33 +485,54 @@ function ResultsContent() {
       </div>
       )}
 
-      <StickerModal
+      <StickerModal key={selectedSticker?.id}
+        onRedraw={selectedSticker && activePack?.ready && !activePack.repairStatus ? async instruction => {
+          const response = await fetch(`/api/packs/${activePack.id}/stickers/${selectedSticker.id}`, {
+            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instruction})
+          })
+          await parseApiResponse(response,'Could not start redraw')
+          setIsStickerModalOpen(false)
+          refreshResults(v => v+1)
+        } : undefined}
+        onCaption={activePack && selectedSticker ? async caption => {
+          const response = await fetch(`/api/packs/${activePack.id}/stickers/${selectedSticker.id}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({caption})
+          })
+          const update = await parseApiResponse<Pick<StickerData,'imageUrl'|'textContent'|'hasText'>>(response,'Could not save caption')
+          setResultsData(prev => prev && ({
+            ...prev,
+            packs: prev.packs.map(pack => pack.id === activePack.id ? {
+              ...pack,
+              stickers: pack.stickers.map(sticker => sticker.id === selectedSticker.id ? { ...sticker, ...update } : sticker),
+            } : pack),
+          }))
+          refreshResults(value => value + 1)
+        } : undefined}
         isOpen={isStickerModalOpen}
         onClose={() => setIsStickerModalOpen(false)}
         sticker={selectedSticker}
         stickers={selectedPackStickers}
         currentIndex={currentStickerIndex}
-        onNavigate={handleStickerNavigate}
+        onNavigate={index => setSelectedStickerId(selectedPackStickers[index].id)}
         onDownload={downloadSingleSticker}
         isDownloading={isDownloading}
       />
 
-      <MarketplaceExportModal
-        isOpen={isMarketplaceModalOpen}
+      {isMarketplaceModalOpen && readyPacks.length > 0 && <MarketplaceExportModal packs={readyPacks} initialPackId={linePackId}
         onClose={() => setIsMarketplaceModalOpen(false)}
         onExport={handleMarketplaceExport}
-        isExporting={isDownloading && currentDownload === 'marketplace package'}
-        stickerCount={totalStickers}
-        packCount={packs.length}
-      />
+        busy={isDownloading}
+        error={downloadError}
+      />}
 
-      <PlatformExportModal
+      {isPlatformModalOpen && readyPacks.length > 0 && <PlatformExportModal packs={readyPacks}
         isOpen={isPlatformModalOpen}
         onClose={() => setIsPlatformModalOpen(false)}
         onExport={handlePlatformExport}
         isExporting={isDownloading && exportingPlatform !== null}
         exportingPlatform={exportingPlatform}
-      />
+        error={downloadError}
+      />}
     </div>
   )
 }

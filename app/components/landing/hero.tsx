@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { PACK_PRICE } from "@/src/constants/pack-price";
 
 // Define sticker data for better management and randomization
 // Divided into 3 Phases (approx 7 stickers each) to reduce crowding
@@ -438,7 +439,7 @@ export function Hero() {
 
         {/* Subtitle */}
         <p className="mt-1 text-sm md:text-base text-muted-foreground font-medium text-pretty">
-          Upload a selfie, pick a style, get 10 ready-to-use stickers
+          Preview five styles from your selfie. Get 10 stickers in your favorite style for {PACK_PRICE}.
         </p>
 
         {/* CTA Button */}
@@ -464,7 +465,7 @@ export function Hero() {
             </svg>
           </Link>
           <span className="text-xs text-muted-foreground font-medium">
-            Preview five styles before you choose
+            Preview five styles for free
           </span>
         </div>
       </div>

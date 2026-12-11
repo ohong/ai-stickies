@@ -2,14 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useSession } from '@/src/hooks/use-session'
 
-// Mock session counter state
-vi.mock('@/src/lib/state/session-counter', () => ({
-  sessionCounterState$: {
-    remaining: { set: vi.fn() },
-    total: { set: vi.fn() },
-  },
-}))
-
 // Mock fetch
 const mockFetch = vi.fn()
 global.fetch = mockFetch

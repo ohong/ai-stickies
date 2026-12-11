@@ -1,25 +1,22 @@
 'use client'
 
-import { useEffect, useMemo, useState, Suspense } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { SendSticker } from '@/src/components/results/send-sticker'
 import { StylePreviewCard } from '@/src/components/styles/style-preview-card'
-import { SelectionSummary } from '@/src/components/styles/selection-summary'
-import { GenerationProgress } from '@/src/components/styles/generation-progress'
 import { StylePreviewGridSkeleton } from '@/src/components/styles/style-preview-skeleton'
-import { SessionCounter } from '@/app/components/create/session-counter'
-import { useSession } from '@/src/hooks/use-session'
-import { useStyleSelection } from '@/src/hooks/use-style-selection'
+import { PACK_PRICE } from '@/src/constants/pack-price'
 import type { GeneratedPreview } from '@/src/hooks/use-generation'
 import { parseApiResponse } from '@/src/lib/utils/http'
+import type { PackOrderStatus } from '@/src/types/pack-order'
 
 interface GenerationData {
-  generation: {
-    id: string
-    status: string
-  }
+  generation: { id: string; status: string }
+  completedStyleIds?: string[]
+  orders?: PackOrderStatus[]
+  checkoutAvailable: boolean
   previews: GeneratedPreview[]
 }
 
@@ -27,255 +24,182 @@ function StylesContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const generationId = searchParams.get('generationId')
-  const selectedParam = searchParams.get('selected')
-  const selectedIdsFromQuery = useMemo(
-    () => selectedParam?.split(',').filter(Boolean) ?? [],
-    [selectedParam]
-  )
+  const restoredStyle = searchParams.get('selected')
+  const canceled = searchParams.get('checkout') === 'canceled'
+  const [generationData, setGenerationData] = useState<GenerationData>()
+  const [error, setError] = useState('')
+  const [submitError, setSubmitError] = useState('')
+  const [selection, setSelection] = useState<{ generationId: string; previewId: string }>()
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [generationData, setGenerationData] = useState<GenerationData | null>(null)
-  const [isGeneratingPacks, setIsGeneratingPacks] = useState(false)
-
-  const {
-    remainingGenerations,
-  } = useSession()
-
-  const {
-    selectedStyleIds,
-    selectedCount,
-    estimatedTime,
-    canProceed,
-    toggleStyle,
-    selectAll,
-    isSelected,
-  } = useStyleSelection()
+  useEffect(() => {
+    const resetOnBack = (event: PageTransitionEvent) => {
+      if (event.persisted) setIsSubmitting(false)
+    }
+    window.addEventListener('pageshow', resetOnBack)
+    return () => window.removeEventListener('pageshow', resetOnBack)
+  }, [])
 
   useEffect(() => {
     if (!generationId) return
 
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
     async function fetchGeneration() {
+      let shouldRetry = true
       try {
-        const response = await fetch(`/api/generations/${generationId}`)
-        const data = await parseApiResponse<GenerationData>(
-          response,
-          'Failed to load generation'
-        )
+        const response = await fetch(`/api/generations/${generationId}`, { signal: controller.signal })
+        shouldRetry = response.status === 429 || response.status >= 500
+        const data = await parseApiResponse<GenerationData>(response, 'Failed to load previews')
+        if (controller.signal.aborted) return
+        setError('')
         setGenerationData(data)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load')
-      } finally {
-        setIsLoading(false)
+        if (['pending', 'processing'].includes(data.generation.status)) {
+          timer = setTimeout(fetchGeneration, 2500)
+        }
+      } catch (cause) {
+        if (controller.signal.aborted) return
+        setError(cause instanceof Error ? cause.message : 'Failed to load previews')
+        if (shouldRetry) timer = setTimeout(fetchGeneration, 5000)
       }
     }
 
-    fetchGeneration()
+    void fetchGeneration()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
   }, [generationId])
 
-  useEffect(() => {
-    if (!generationData || selectedIdsFromQuery.length === 0) return
+  const data = generationData?.generation.id === generationId ? generationData : undefined
+  const selectionId = selection?.generationId === generationId ? selection?.previewId : restoredStyle
+  const selected = data?.previews.find(preview => preview.id === selectionId)
+  const selectedPaid = selected && (
+    data?.orders?.some(order => order.previewId === selected.id && order.purchaseStatus === 'paid') ||
+    data?.completedStyleIds?.includes(selected.id)
+  )
+  const waiting = Boolean(data && ['pending', 'processing'].includes(data.generation.status))
+  const isLoading = Boolean(generationId && !error && (!data || (waiting && !data.previews.length)))
 
-    const validIds = selectedIdsFromQuery.filter((id) =>
-      generationData.previews.some((preview) => preview.id === id)
-    )
-    if (validIds.length > 0) {
-      selectAll(validIds)
+  async function checkout() {
+    if (!generationId || !selected || !data || isSubmitting) return
+    const query = new URLSearchParams({ generationId, selected: selected.id })
+    const results = `/create/results?${query}`
+    if (selectedPaid) {
+      router.push(results)
+      return
     }
-  }, [generationData, selectedIdsFromQuery, selectAll])
+    if (!data.checkoutAvailable) return
 
-  const handleGeneratePacks = async () => {
-    if (!canProceed || !generationId) return
-
-    setIsGeneratingPacks(true)
-
+    setSubmitError('')
+    setIsSubmitting(true)
     try {
-      const response = await fetch('/api/generate/packs', {
+      const response = await fetch('/api/stripe/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          generationId,
-          selectedStyleIds,
-        }),
+        body: JSON.stringify({ generationId, previewId: selected.id }),
       })
-
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null) as {
-          error?: string
-          code?: string
-        } | null
-
-        if (response.status === 401 && payload?.code === 'AUTH_REQUIRED') {
-          const next = `/create/styles?generationId=${generationId}&selected=${selectedStyleIds.join(',')}`
-          router.push(`/login?next=${encodeURIComponent(next)}`)
-          return
-        }
-
-        throw new Error(payload?.error ?? 'Failed to start pack generation')
+      const payload = await response.json().catch(() => null) as {
+        url?: string
+        error?: string
+        code?: string
+      } | null
+      if (response.status === 401) {
+        setIsSubmitting(false)
+        router.push('/login?next=' + encodeURIComponent(`/create/styles?${query}`))
+        return
       }
-
-      router.push(`/create/results?generationId=${generationId}`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Generation failed')
-      setIsGeneratingPacks(false)
+      if (response.status === 409 && ['ALREADY_PURCHASED', 'PAYMENT_PENDING'].includes(payload?.code ?? '')) {
+        setIsSubmitting(false)
+        query.set('checkout', 'success')
+        router.push(`/create/results?${query}`)
+        return
+      }
+      if (!response.ok || !payload?.url) throw new Error(payload?.error || 'Could not open checkout. Try again.')
+      window.location.assign(payload.url)
+    } catch (cause) {
+      setSubmitError(cause instanceof Error ? cause.message : 'Could not open checkout. Try again.')
+      setIsSubmitting(false)
     }
   }
-
-  if (isLoading && generationId) {
-    return (
-      <div className="min-h-dvh bg-background">
-        <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-sm border-b border-border">
-          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between h-14 sm:h-16">
-              <Link href="/" className="flex items-center gap-2">
-                <div className="size-7 rounded-lg bg-primary flex items-center justify-center">
-                  <svg className="size-4 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <span className="font-bold text-foreground">AI Stickies</span>
-              </Link>
-              <SessionCounter />
-            </div>
-          </div>
-        </header>
-        <main className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-12">
-          <div className="text-center mb-6 sm:mb-8">
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-foreground mb-3 text-balance">
-              Loading Previews...
-            </h1>
-          </div>
-          <StylePreviewGridSkeleton />
-        </main>
-      </div>
-    )
-  }
-
-  if (error || !generationData) {
-    return (
-      <div className="min-h-dvh bg-background flex flex-col items-center justify-center px-4">
-        <div className="text-center max-w-md">
-          <div className="size-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
-            <span className="text-2xl text-destructive">!</span>
-          </div>
-          <h2 className="text-xl font-semibold text-foreground mb-2">
-            {!generationId ? 'No generation ID provided' : error || 'Generation not found'}
-          </h2>
-          <p className="text-muted-foreground mb-6">
-            The generation may have expired or there was an error loading it.
-          </p>
-          <Button onClick={() => router.push('/create')}>
-            <ArrowLeft className="size-4 mr-2" />
-            Back to Create
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
-  const { previews } = generationData
 
   return (
     <div className="min-h-dvh bg-background">
-      <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-sm border-b border-border">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-14 sm:h-16">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="size-7 rounded-lg bg-primary flex items-center justify-center">
-                <svg className="size-4 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-              </div>
-              <span className="font-bold text-foreground">AI Stickies</span>
-            </Link>
-            <SessionCounter />
-          </div>
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-border bg-background/80 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:h-16 sm:px-6">
+          <Link href="/" className="font-bold text-foreground">AI Stickies</Link>
+          <Link href="/history" className="text-sm text-muted-foreground hover:underline">History</Link>
         </div>
       </header>
+      <main className="mx-auto max-w-6xl px-3 pb-28 pt-20 sm:px-6 sm:pb-12 sm:pt-24">
+        {isLoading ? (
+          <>
+            <h1 className="mb-6 text-center text-3xl font-bold">Loading your previews</h1>
+            <StylePreviewGridSkeleton />
+          </>
+        ) : !data?.previews.length ? (
+          <div className="mx-auto max-w-md space-y-4 text-center">
+            <h1 className="text-2xl font-bold">
+              {error || (generationId ? 'No previews available' : 'No generation ID provided')}
+            </h1>
+            <Button onClick={() => router.push('/create')}>Back to Create</Button>
+          </div>
+        ) : (
+          <>
+            <div className="mb-6 text-center sm:mb-8">
+              <h1 className="mb-3 text-balance text-3xl font-bold sm:text-4xl">Choose your sticker style</h1>
+              <p className="text-muted-foreground">Your previews are free. Choose one style for a pack of 10 stickers.</p>
+              {!data.checkoutAvailable && (
+                <p className="mt-3 text-muted-foreground">Pack purchases are temporarily unavailable. You can still save your first preview.</p>
+              )}
+              {canceled && <p role="status" className="mt-3">Checkout canceled. Your style is still selected.</p>}
+              {error && <p role="status" className="mt-3">Reconnecting to get the latest previews.</p>}
+            </div>
 
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-40 sm:pb-12">
-        <div className="text-center mb-5 sm:mb-8">
-          <span className="text-primary font-medium text-xs sm:text-sm uppercase tracking-widest">Step 2</span>
-          <h1 className="mt-1 sm:mt-2 text-2xl sm:text-3xl md:text-4xl font-bold text-foreground mb-2 sm:mb-3 text-balance">
-            Select Your Styles
-          </h1>
-          <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto text-pretty">
-            Tap to select 1-5 styles for full sticker packs.
-          </p>
-        </div>
+            <fieldset className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5" disabled={isSubmitting}>
+              <legend className="sr-only">Sticker style</legend>
+              {data.previews.map(preview => (
+                <StylePreviewCard
+                  key={preview.id}
+                  id={preview.id}
+                  styleName={preview.styleName}
+                  description={preview.description}
+                  previewUrl={preview.previewUrl}
+                  isSelected={selected?.id === preview.id}
+                  onSelect={previewId => {
+                    if (generationId) setSelection({ generationId, previewId })
+                    setSubmitError('')
+                  }}
+                />
+              ))}
+            </fieldset>
 
-        <div className="mb-4 sm:mb-8">
-          <SelectionSummary selectedCount={selectedCount} estimatedTime={estimatedTime} maxSelection={5} />
-        </div>
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm sm:static sm:border-0 sm:bg-transparent sm:pb-3">
+              {submitError && <p role="alert" className="mb-2 text-center text-sm text-destructive">{submitError}</p>}
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Button asChild variant="outline" size="lg"><Link href="/create">Back</Link></Button>
+                {(data.checkoutAvailable || selectedPaid) && (
+                  <Button size="lg" onClick={checkout} disabled={!selected || isSubmitting} className="flex-1 sm:flex-none">
+                    {isSubmitting ? 'Opening checkout...' : selectedPaid ? 'View your pack' : `Buy 10 stickers · ${PACK_PRICE}`}
+                  </Button>
+                )}
+              </div>
+            </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
-          {previews.map((preview) => (
-            <StylePreviewCard
-              key={preview.id}
-              id={preview.id}
-              styleName={preview.styleName}
-              description={preview.description}
-              previewUrl={preview.previewUrl}
-              isSelected={isSelected(preview.id)}
-              onToggle={toggleStyle}
-            />
-          ))}
-        </div>
-
-        {/* Desktop action buttons */}
-        <div className="hidden sm:flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Button variant="outline" size="lg" onClick={() => router.push('/create')} className="w-full sm:w-auto">
-            <ArrowLeft className="size-4 mr-2" />
-            Back
-          </Button>
-
-          <Button
-            size="lg"
-            onClick={handleGeneratePacks}
-            disabled={!canProceed || isGeneratingPacks}
-            className="w-full sm:w-auto min-w-[200px] shadow-md"
-          >
-            <Sparkles className="size-4 mr-2" />
-            {isGeneratingPacks ? 'Starting...' : `Generate ${selectedCount > 0 ? selectedCount : ''} Pack${selectedCount !== 1 ? 's' : ''}`}
-            <ArrowRight className="size-4 ml-2" />
-          </Button>
-        </div>
-
-        <p className="hidden sm:block mt-4 text-center text-sm text-muted-foreground">
-          Sign in to create packs. Each pack uses 1 credit and 1 generation. You have {remainingGenerations} generations remaining.
-        </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+              <p className="text-sm text-muted-foreground">Keep your first preview</p>
+              <SendSticker key={data.previews[0].id} url={data.previews[0].previewUrl} name={data.previews[0].styleName} />
+            </div>
+          </>
+        )}
       </main>
-
-      {/* Mobile sticky bottom bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-sm border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => router.push('/create')} className="shrink-0">
-            <ArrowLeft className="size-4" />
-          </Button>
-          <Button
-            onClick={handleGeneratePacks}
-            disabled={!canProceed || isGeneratingPacks}
-            className="flex-1 h-12 font-semibold shadow-md"
-          >
-            <Sparkles className="size-4 mr-2" />
-            {isGeneratingPacks ? 'Starting...' : `Generate ${selectedCount > 0 ? selectedCount : ''} Pack${selectedCount !== 1 ? 's' : ''}`}
-          </Button>
-        </div>
-        <p className="mt-1.5 text-center text-xs text-muted-foreground">
-          {remainingGenerations} generation{remainingGenerations !== 1 ? 's' : ''} remaining
-        </p>
-      </div>
     </div>
   )
 }
 
 export default function StylesPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-dvh bg-background flex items-center justify-center">
-        <GenerationProgress progress={10} currentStyle="Loading..." totalStyles={5} />
-      </div>
-    }>
+    <Suspense fallback={<p className="p-8 text-center">Loading your previews</p>}>
       <StylesContent />
     </Suspense>
   )

@@ -28,7 +28,7 @@ export async function POST(
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to publish'
-    const status = message === 'Access denied' ? 403 : message === 'Pack not found' ? 404 : 500
+    const status = message === 'Access denied' ? 403 : message === 'Pack not found' ? 404 : message === 'Pack is still being generated' ? 409 : 500
     return NextResponse.json({ error: message }, { status })
   }
 }
@@ -49,7 +49,7 @@ export async function DELETE(
     return NextResponse.json({ success: true })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to unpublish'
-    const status = message === 'Access denied' ? 403 : message === 'Pack not found' ? 404 : 500
+    const status = message === 'Access denied' ? 403 : message === 'Pack not found' ? 404 : message === 'Pack is still being generated' ? 409 : 500
     return NextResponse.json({ error: message }, { status })
   }
 }

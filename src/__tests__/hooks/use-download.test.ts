@@ -287,14 +287,14 @@ describe('useDownload', () => {
       const { result } = renderHook(() => useDownload())
 
       await act(async () => {
-        await result.current.downloadMarketplaceZip('gen-xyz')
+        await result.current.downloadMarketplaceZip('pack-xyz', ['s1'])
       })
 
       expect(result.current.isDownloading).toBe(false)
       expect(result.current.downloadError).toBeNull()
 
       expect(mockFetch).toHaveBeenCalledWith(
-        '/api/session/marketplace-export?generationId=gen-xyz'
+        '/api/packs/pack-xyz/export', expect.objectContaining({method:'POST',body:JSON.stringify({stickerIds:['s1']})})
       )
       expect(lastCreatedAnchor.download).toBe('line-marketplace-stickers.zip')
       expect(mockClick).toHaveBeenCalled()
@@ -311,7 +311,7 @@ describe('useDownload', () => {
       const { result } = renderHook(() => useDownload())
 
       await act(async () => {
-        await result.current.downloadMarketplaceZip('gen-xyz')
+        await result.current.downloadMarketplaceZip('pack-xyz', ['s1'])
       })
 
       expect(result.current.downloadError).toBe('Export quota exceeded')
@@ -328,7 +328,7 @@ describe('useDownload', () => {
 
       let downloadDone: Promise<void>
       act(() => {
-        downloadDone = result.current.downloadMarketplaceZip('gen-xyz')
+        downloadDone = result.current.downloadMarketplaceZip('pack-xyz', ['s1'])
       })
 
       expect(result.current.currentDownload).toBe('marketplace package')
@@ -425,7 +425,7 @@ describe('useDownload', () => {
       const { result } = renderHook(() => useDownload())
 
       await act(async () => {
-        await result.current.downloadMarketplaceZip('gen-1')
+        await result.current.downloadMarketplaceZip('pack-1', ['s1'])
       })
 
       expect(result.current.downloadError).toBe('Timeout')

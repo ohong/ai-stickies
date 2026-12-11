@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import {
   getOrCreateSession,
   getSessionHistoryForActor,
-  getStylePreviewCount,
 } from '@/src/lib/services/session.service'
 import { createAdminClient } from '@/src/lib/supabase/admin'
 import { storageConfig } from '@/src/lib/config'
@@ -24,27 +23,20 @@ export async function GET() {
       .limit(1)
       .maybeSingle()
 
-    // Build history with style counts
-    const historyWithCounts = await Promise.all(
-      history.map(async (gen) => {
-        const styleCount =
-          gen.status === 'completed' ? await getStylePreviewCount(gen.id) : undefined
-
-        return {
-          generationId: gen.id,
-          createdAt: gen.created_at,
-          status: gen.status,
-          ...(styleCount !== undefined && { styleCount }),
-        }
-      })
-    )
+    const historyWithCounts = history.map(gen => ({
+      generationId: gen.id, createdAt: gen.created_at, status: gen.status,
+      stage: gen.pack_generation_started_at || gen.sticker_packs?.length ? 'packs' : 'previews',
+      styleCount: gen.sticker_packs?.filter(pack => pack.ready).length ?? 0,
+    }))
 
     return NextResponse.json({
       success: true,
       data: {
         sessionId: session.id,
+        signedIn: Boolean(user),
+        resetsAt: session.quota_resets_at ?? null,
         generationCount: session.generation_count,
-        remainingGenerations: session.max_generations - session.generation_count,
+        remainingGenerations: Math.max(0, session.max_generations - session.generation_count),
         maxGenerations: session.max_generations,
         history: historyWithCounts,
         latestUpload: latestUpload

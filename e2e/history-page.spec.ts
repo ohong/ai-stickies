@@ -46,14 +46,6 @@ async function mockSessionApi(
 // ==========================================================================
 
 test.describe('History Page', () => {
-  test('shows session counter', async ({ page }) => {
-    await mockSessionApi(page)
-    await page.goto('/history')
-
-    const counter = page.getByText(/\d+\/\d+\s*remaining/i)
-    await expect(counter).toBeVisible({ timeout: 10000 })
-  })
-
   test('shows "no history" state when empty', async ({ page }) => {
     await mockSessionApi(page, { history: [] })
     await page.goto('/history')

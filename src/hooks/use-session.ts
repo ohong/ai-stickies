@@ -1,18 +1,20 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/src/lib/supabase/client'
-import { sessionCounterState$ } from '@/src/lib/state/session-counter'
 import { parseApiResponse } from '@/src/lib/utils/http'
 
 interface GenerationHistoryItem {
   generationId: string
   createdAt: string
   status: 'pending' | 'processing' | 'completed' | 'failed'
+  stage?: 'previews' | 'packs'
   styleCount?: number
 }
 
 interface SessionState {
+  signedIn?: boolean
+  resetsAt?: string | null
   sessionId: string | null
   generationCount: number
   remainingGenerations: number
@@ -33,6 +35,8 @@ export interface LatestUpload {
 interface SessionResponse {
   success: boolean
   data?: {
+    signedIn?: boolean
+    resetsAt?: string | null
     sessionId: string
     generationCount: number
     remainingGenerations: number
@@ -57,7 +61,10 @@ const initialState: SessionState = {
 export function useSession() {
   const [state, setState] = useState<SessionState>(initialState)
 
+  const requestNumber = useRef(0)
+  const invalidate = useCallback(() => { requestNumber.current++ }, [])
   const fetchSession = useCallback(async () => {
+    const current = ++requestNumber.current
     setState((prev) => ({ ...prev, isLoading: true, error: null }))
 
     try {
@@ -67,6 +74,7 @@ export function useSession() {
         'Failed to fetch session'
       )
 
+      if (requestNumber.current !== current) return
       if (!json.success || !json.data) {
         throw new Error(json.error ?? 'Failed to fetch session')
       }
@@ -74,6 +82,8 @@ export function useSession() {
       // Update local state
       setState({
         sessionId: json.data.sessionId,
+        signedIn: json.data.signedIn,
+        resetsAt: json.data.resetsAt,
         generationCount: json.data.generationCount,
         remainingGenerations: json.data.remainingGenerations,
         maxGenerations: json.data.maxGenerations,
@@ -83,11 +93,8 @@ export function useSession() {
         error: null,
       })
 
-      // Sync with Legend State observable for SessionCounter component
-      sessionCounterState$.remaining.set(json.data.remainingGenerations)
-      sessionCounterState$.total.set(json.data.maxGenerations)
     } catch (err) {
-      sessionCounterState$.remaining.set(0)
+      if (requestNumber.current !== current) return
       setState((prev) => ({
         ...prev,
         isLoading: false,
@@ -97,18 +104,21 @@ export function useSession() {
   }, [])
 
   useEffect(() => {
-    fetchSession()
-
     // Re-fetch session when auth state changes (e.g., after login/migration)
     const supabase = createClient()
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
-      fetchSession()
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
+        setState(initialState)
+        void fetchSession()
+      }
     })
 
+    void fetchSession()
     return () => {
+      invalidate()
       subscription.unsubscribe()
     }
-  }, [fetchSession])
+  }, [fetchSession,invalidate])
 
   const refresh = useCallback(() => {
     fetchSession()
@@ -118,7 +128,6 @@ export function useSession() {
   const decrementGenerations = useCallback(() => {
     setState((prev) => {
       const newRemaining = Math.max(0, prev.remainingGenerations - 1)
-      sessionCounterState$.remaining.set(newRemaining)
       return {
         ...prev,
         generationCount: prev.generationCount + 1,

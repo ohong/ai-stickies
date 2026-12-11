@@ -1,4 +1,14 @@
 import { generateRunwayImage, type RunwayImageInput } from './runway'
+import { pollNanoBananaTask, submitNanoBananaTask } from './nano-banana'
+
+export type ImageProvider = 'runway' | 'nano-banana-3'
+
+export function getImageProvider(): ImageProvider {
+  const provider = process.env.IMAGE_PROVIDER ?? 'runway'
+  if (provider !== 'runway' && provider !== 'nano-banana-3')
+    throw new Error('IMAGE_PROVIDER must be runway or nano-banana-3')
+  return provider
+}
 
 export type GenerateImageOptions = RunwayImageInput
 export interface GenerateImageResult {
@@ -8,6 +18,7 @@ export interface GenerateImageResult {
   provider: string
   model?: string
   costCredits?: number
+  usage?: Awaited<ReturnType<typeof pollNanoBananaTask>>['usage']
 }
 
 export class ProviderError extends Error {
@@ -18,6 +29,8 @@ export class ProviderError extends Error {
 }
 
 export async function generateImage(options: GenerateImageOptions): Promise<GenerateImageResult> {
+  if (getImageProvider() === 'nano-banana-3')
+    return pollNanoBananaTask(await submitNanoBananaTask(options))
   return generateRunwayImage(options)
 }
 

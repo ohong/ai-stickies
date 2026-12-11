@@ -14,7 +14,7 @@ interface PublicPackViewProps {
 }
 
 export function PublicPackView({ pack, slug }: PublicPackViewProps) {
-  const { isDownloading, downloadPack, currentDownload } = useDownload()
+  const { isDownloading, downloadPack, downloadError, currentDownload } = useDownload()
 
   return (
     <>
@@ -51,7 +51,7 @@ export function PublicPackView({ pack, slug }: PublicPackViewProps) {
       <div className="flex flex-col items-center gap-4">
         <Button
           size="lg"
-          onClick={() => downloadPack(pack.id, pack.style_name)}
+          onClick={() => downloadPack(pack.id, pack.style_name, slug)}
           disabled={isDownloading}
           className="min-w-[200px]"
         >
@@ -61,6 +61,7 @@ export function PublicPackView({ pack, slug }: PublicPackViewProps) {
             : 'Download Pack'}
         </Button>
 
+        {downloadError && <p role="alert">{downloadError}</p>}
         <SocialShareLinks slug={slug} packName={pack.style_name} />
       </div>
     </>

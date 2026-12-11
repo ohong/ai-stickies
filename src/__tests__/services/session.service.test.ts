@@ -177,6 +177,9 @@ beforeEach(async () => {
 describe('getSessionIdFromCookie', () => {
   it('returns the cookie value when present', async () => {
     mockCookieStore({ [SESSION_COOKIE_NAME]: 'abc-123' })
+    const { supabase, forTable } = createMockSupabase()
+    vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
+    forTable('session_usage').single.mockResolvedValue({ data: makeSession({ id: 'abc-123' }), error: null })
 
     const result = await getSessionIdFromCookie()
     expect(result).toBe('abc-123')
@@ -203,7 +206,7 @@ describe('getOrCreateSession', () => {
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
     // getSession query
-    const selectBuilder = forTable('sessions')
+    const selectBuilder = forTable('session_usage')
     selectBuilder.single = vi.fn().mockResolvedValue({ data: existingSession, error: null })
 
     // touchSession query (update)
@@ -244,7 +247,7 @@ describe('getOrCreateSession', () => {
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
     // getSession returns null (session not found)
-    const selectBuilder = forTable('sessions')
+    const selectBuilder = forTable('session_usage')
     selectBuilder.single = vi.fn().mockResolvedValue({ data: null, error: { message: 'not found' } })
 
     // createSession returns new session
@@ -265,7 +268,7 @@ describe('getOrCreateSession', () => {
     const { supabase, forTable } = createMockSupabase()
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
-    const userSessionBuilder = forTable('sessions')
+    const userSessionBuilder = forTable('session_usage')
     userSessionBuilder.single = vi.fn().mockResolvedValue({ data: existingSession, error: null })
 
     const touchBuilder = forTable('sessions')
@@ -292,7 +295,7 @@ describe('checkRateLimit', () => {
     const { supabase, forTable } = createMockSupabase()
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
-    const builder = forTable('sessions')
+    const builder = forTable('session_usage')
     builder.single = vi.fn().mockResolvedValue({ data: session, error: null })
 
     const result = await checkRateLimit('session-1')
@@ -307,7 +310,7 @@ describe('checkRateLimit', () => {
     const { supabase, forTable } = createMockSupabase()
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
-    const builder = forTable('sessions')
+    const builder = forTable('session_usage')
     builder.single = vi.fn().mockResolvedValue({ data: session, error: null })
 
     const result = await checkRateLimit('session-1')
@@ -321,7 +324,7 @@ describe('checkRateLimit', () => {
     const { supabase, forTable } = createMockSupabase()
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
-    const builder = forTable('sessions')
+    const builder = forTable('session_usage')
     builder.single = vi.fn().mockResolvedValue({ data: null, error: { message: 'not found' } })
 
     const result = await checkRateLimit('nonexistent')
@@ -336,7 +339,7 @@ describe('checkRateLimit', () => {
     const { supabase, forTable } = createMockSupabase()
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
-    const builder = forTable('sessions')
+    const builder = forTable('session_usage')
     builder.single = vi.fn().mockResolvedValue({ data: session, error: null })
 
     const result = await checkRateLimit('session-1')
@@ -479,18 +482,18 @@ describe('getSessionHistory', () => {
 })
 
 describe('getSessionHistoryForActor', () => {
-  it('queries by session and user ownership when userId is present', async () => {
+  it('queries by account ownership when userId is present', async () => {
     const generations = [makeGeneration({ id: 'gen-user', user_id: 'user-1' })]
     const { supabase, forTable } = createMockSupabase()
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
     const builder = forTable('generations')
-    builder.or = vi.fn().mockResolvedValue({ data: generations, error: null })
+    builder.eq = vi.fn().mockResolvedValue({ data: generations, error: null })
 
     const result = await getSessionHistoryForActor('session-1', 'user-1')
 
     expect(result).toEqual(generations)
-    expect(builder.or).toHaveBeenCalledWith('session_id.eq.session-1,user_id.eq.user-1')
+    expect(builder.eq).toHaveBeenCalledWith('user_id','user-1')
   })
 })
 

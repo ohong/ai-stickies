@@ -39,7 +39,7 @@ export function canAccessGeneration(
 ): boolean {
   return (
     (actor.userId !== null && generation.user_id === actor.userId) ||
-    (actor.sessionId !== null && generation.session_id === actor.sessionId)
+    (generation.user_id === null && actor.sessionId !== null && generation.session_id === actor.sessionId)
   )
 }
 

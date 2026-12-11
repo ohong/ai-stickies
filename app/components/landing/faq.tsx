@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { PACK_PRICE } from "@/src/constants/pack-price";
 
 const faqs = [
   {
     question: "How does it work?",
     answer:
-      "Upload a clear selfie photo, choose your preferred art style, and our AI generates a pack of 10 unique stickers featuring your likeness. Preview styles first, then sign in to create and download your pack.",
+      `Upload a clear selfie and preview five styles for free. Choose your favorite, sign in and buy a pack of 10 stickers for ${PACK_PRICE}.`,
   },
   {
     question: "What file formats are supported?",
@@ -22,7 +23,7 @@ const faqs = [
   {
     question: "How many stickers do I get?",
     answer:
-      "Each generation creates a pack of 10 unique stickers with different expressions and poses. You can generate additional packs with different styles.",
+      "Each pack contains 10 stickers in your chosen style, with different expressions and poses.",
   },
   {
     question: "Is my photo stored?",

@@ -60,9 +60,11 @@ const platformOptions: PlatformOption[] = [
 interface PlatformExportModalProps {
   isOpen: boolean
   onClose: () => void
-  onExport: (platform: Platform) => void
+  packs: { id: string; styleName: string }[]
+  onExport: (platform: Platform, packId: string) => void
   isExporting?: boolean
   exportingPlatform?: Platform | null
+  error: string | null
 }
 
 export function PlatformExportModal({
@@ -71,8 +73,12 @@ export function PlatformExportModal({
   onExport,
   isExporting,
   exportingPlatform,
+  packs,
+  error,
 }: PlatformExportModalProps) {
   const [selectedPlatform, setSelectedPlatform] = useState<Platform>('whatsapp')
+
+  const [packId, setPackId] = useState(packs[0]?.id)
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -84,6 +90,7 @@ export function PlatformExportModal({
           </DialogDescription>
         </DialogHeader>
 
+        <label>Sticker pack <select value={packId} disabled={isExporting} onChange={e => setPackId(e.target.value)}>{packs.map(p => <option value={p.id} key={p.id}>{p.styleName}</option>)}</select></label>
         <div className="space-y-2 py-2">
           {platformOptions.map((option) => {
             const Icon = option.icon
@@ -130,6 +137,7 @@ export function PlatformExportModal({
           })}
         </div>
 
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter className="flex-col sm:flex-row gap-2">
           <Button
             variant="outline"
@@ -140,7 +148,7 @@ export function PlatformExportModal({
             Cancel
           </Button>
           <Button
-            onClick={() => onExport(selectedPlatform)}
+            onClick={() => onExport(selectedPlatform, packId)}
             disabled={isExporting}
             className="w-full sm:w-auto"
           >

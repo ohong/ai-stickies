@@ -84,16 +84,21 @@ export async function generateStickerPackPrompts(
   try {
     const prompts = await generateStickerPromptsWithRetry({
       styleConfig,
-      personalContext: input.personalContext,
+      personalContext: [input.characterDescription, input.personalContext].filter(Boolean).join(', '),
       language: input.language,
       emotionsList: emotions,
     }, 1)
 
-    return prompts.map(p => enrichPrompt(p, styleConfig))
+    const templates = generateFallbackPackPrompts(styleConfig, emotions, input.language,
+      [input.characterDescription, input.personalContext].filter(Boolean).join(', '))
+    return templates.map(template => {
+      const candidate = prompts.find(p => p.emotion === template.emotion)
+      return candidate ? enrichPrompt(candidate, styleConfig, template) : template
+    })
   } catch (error) {
     // Fallback to template-based prompts
     console.warn('Fireworks prompt generation failed, using fallback:', error)
-    return generateFallbackPackPrompts(styleConfig, emotions, input.language, input.characterDescription)
+    return generateFallbackPackPrompts(styleConfig, emotions, input.language, [input.characterDescription, input.personalContext].filter(Boolean).join(', '))
   }
 }
 
@@ -126,11 +131,10 @@ function selectEmotions(count: number, customIds?: string[]): EmotionConfig[] {
       .slice(0, count)
   }
 
-  // Default selection prioritizes common emotions
   const priorityOrder = [
-    'happy', 'thanks', 'love', 'ok', 'sad',
-    'excited', 'sorry', 'thinking', 'tired',
-    'surprised', 'angry', 'laughing',
+    'ok', 'thanks', 'on-my-way', 'sorry', 'happy',
+    'laughing', 'love', 'surprised', 'tired', 'support',
+    'excited', 'sad', 'thinking', 'angry',
   ]
 
   const selected: EmotionConfig[] = []
@@ -148,21 +152,18 @@ function selectEmotions(count: number, customIds?: string[]): EmotionConfig[] {
  */
 function enrichPrompt(
   prompt: StickerPrompt,
-  styleConfig: StyleConfig
+  styleConfig: StyleConfig,
+  template: GeneratedStickerPrompt
 ): GeneratedStickerPrompt {
-  const emotion = getEmotionById(prompt.emotion)
   const styleAddition = STYLE_PROMPT_ADDITIONS[styleConfig.id] ?? ''
 
   // Build full prompt with style additions
   const fullPrompt = `${prompt.promptText} ${styleAddition}${STICKER_BASE_REQUIREMENTS}`
 
   return {
-    emotion: prompt.emotion,
-    emotionEmoji: emotion?.emoji ?? '',
+    ...template,
     scene: prompt.scene,
     fullPrompt,
-    hasText: prompt.hasText,
-    textContent: prompt.textContent,
   }
 }
 
@@ -180,7 +181,7 @@ function buildFallbackPreviewPrompt(
 
   return buildStylePrompt(
     styleConfig.id,
-    `${base}${context}, friendly neutral expression, facing forward, ${styleAddition}${STICKER_BASE_REQUIREMENTS}`
+    `${base}${context}, a small welcoming wave, a slightly tilted head and a warm look directly at the viewer, preserve the photo’s recognizable identity cues, ${styleAddition}${STICKER_BASE_REQUIREMENTS}`
   )
 }
 
@@ -220,6 +221,20 @@ function generateFallbackPackPrompts(
       textContent,
     }
   })
+}
+
+export function buildPackStickerImagePrompt(
+  styleName: string,
+  scene: string,
+  characterContext: string
+): string {
+  return [
+    `Draw one wordless ${styleName} messaging sticker. Preserve the reference character’s face, hair, signature colors and rendering style.`,
+    `Change the pose and expression for this reaction: ${scene}.`,
+    'Use one clear gesture, a large readable face, strong silhouette and at most one oversized accent.',
+    'Leave breathing room on every side. No lettering, scenery or sticker sheet.',
+    characterContext,
+  ].filter(Boolean).join(' ')
 }
 
 /**

@@ -86,7 +86,7 @@ describe('useGeneration', () => {
     expect(mockFetch).toHaveBeenCalledWith('/api/generate/previews', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uploadId: 'upload-123', language: 'en' }),
+      body: expect.stringContaining('"generationId":'),
     })
   })
 
@@ -106,6 +106,7 @@ describe('useGeneration', () => {
 
     const fetchBody = JSON.parse(mockFetch.mock.calls[0][1].body)
     expect(fetchBody).toEqual({
+      generationId: expect.any(String),
       uploadId: 'upload-123',
       language: 'ja',
       provider: 'fal',

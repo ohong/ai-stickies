@@ -27,38 +27,14 @@ describe('cleanupExpiredSessions', () => {
   })
 
   it('deletes only expired anonymous sessions without public packs and removes storage artifacts', async () => {
-    const builders = [
-      createBuilder('is', {
-        data: [{ id: 'anon-safe' }, { id: 'anon-public' }],
-      }),
-      createBuilder('eq', {
-        data: [{ session_id: 'anon-public' }],
-      }),
-      createBuilder('in', {
-        data: [{ storage_path: 'anon-safe/photo.png' }],
-      }),
-      createBuilder('in', {
-        data: [{ id: 'gen-safe' }],
-      }),
-      createBuilder('in', {
-        data: [{ preview_storage_path: 'anon-safe/previews/gen-safe/high.png' }],
-      }),
-      createBuilder('in', {
-        data: [{
-          id: 'pack-safe',
-          zip_storage_path: 'gen-safe/pack-safe/pack.zip',
-          marketplace_zip_path: null,
-        }],
-      }),
-      createBuilder('in', {
-        data: [{ storage_path: 'gen-safe/pack-safe/01.png' }],
-      }),
-      createBuilder('in', { data: null }),
-    ]
-
+    const builders = [createBuilder('in', { data: null })]
+    const objects = (paths: string[]) => ({throwOnError:vi.fn().mockResolvedValue({data:paths.map(path=>({path}))})})
     const uploadRemove = vi.fn().mockResolvedValue({ error: null })
     const stickerRemove = vi.fn().mockResolvedValue({ error: null })
     const supabase = {
+      rpc: vi.fn().mockReturnValueOnce(objects([])).mockResolvedValueOnce({data:['anon-safe']})
+        .mockReturnValueOnce(objects(['anon-safe/photo.png'])).mockReturnValueOnce(objects([]))
+        .mockReturnValueOnce(objects(['anon-safe/previews/gen-safe/high.png','gen-safe/pack-safe/pack.zip','gen-safe/pack-safe/01.png'])).mockReturnValueOnce(objects([])),
       from: vi.fn(() => builders.shift()),
       storage: {
         from: vi.fn((bucket: string) => ({

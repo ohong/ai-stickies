@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { PageContainer } from "./page-container";
 import { AuthButtons } from "./auth-buttons";
-import { CreditsBadge } from "./credits-badge";
 
 export function Header() {
   return (
@@ -43,13 +42,13 @@ export function Header() {
 
           <div className="hidden md:flex items-center gap-8 text-sm">
             <Link
-              href="#features"
+              href="/#features"
               className="text-muted-foreground hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4"
             >
               How it Works
             </Link>
             <Link
-              href="#styles"
+              href="/#styles"
               className="text-muted-foreground hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4"
             >
               Styles
@@ -61,7 +60,7 @@ export function Header() {
               Gallery
             </Link>
             <Link
-              href="#faq"
+              href="/#faq"
               className="text-muted-foreground hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4"
             >
               FAQ
@@ -75,7 +74,6 @@ export function Header() {
           </div>
 
           <div className="flex items-center gap-3">
-            <CreditsBadge />
             <Link
               href="/create"
               className="bg-primary hover:bg-primary/90 active:scale-95 text-primary-foreground font-semibold px-5 py-2.5 sm:py-2 rounded-full text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 transition-transform"

@@ -2,7 +2,7 @@
 
 **Turn any selfie into personalized messaging stickers in seconds.**
 
-AI Stickies lets anyone create custom sticker packs using generative AI—no artistic skills required. Upload a photo, pick a style, and get a complete sticker pack ready for LINE (and soon, other platforms).
+Upload a photo and preview five styles for free. Choose one style and buy a pack of 10 personalized stickers for $9.99. Download individual stickers or export a set for LINE Creators Market and other messaging platforms.
 
 ## Why Stickers?
 
@@ -26,13 +26,13 @@ Each platform has unique sticker formats and cultural preferences—but the core
 
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS 4
 - **Backend:** Supabase (PostgreSQL + private upload and sticker storage served through signed URLs)
-- **Image Generation:** Runway Gen-4 Image Turbo through a router capped at 2 credits ($0.02) per image. See `docs/SETUP.md`.
+- **Image Generation:** Google Nano Banana 3 in production. Developers can also select Runway Gen-4 Image Turbo. See [provider setup and costs](docs/SETUP.md).
 - **Prompt Optimization:** Fireworks AI
-- **Payments:** Stripe Checkout with transactional credit grants
+- **Payments:** Stripe Checkout for individual sticker pack orders
 - **Package Manager:** Bun
 - **Testing:** Vitest unit tests and Playwright E2E tests
 - **Deployment:** Vercel
 
 ## Status
 
-MVP in development. See `docs/specs.md` for product specifications and `docs/audit-2026-07-06.md` for the latest implementation audit.
+See [setup and release checks](docs/SETUP.md) for the current purchase and generation flow. The [original product spec](docs/specs.md) and [July 2026 implementation audit](docs/audit-2026-07-06.md) record earlier versions.

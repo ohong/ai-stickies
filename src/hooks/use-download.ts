@@ -17,11 +17,11 @@ export function useDownload() {
     currentDownload: null,
   })
 
-  const downloadPack = useCallback(async (packId: string, packName: string) => {
+  const downloadPack = useCallback(async (packId: string, packName: string, publicSlug?: string) => {
     setState({ isDownloading: true, downloadError: null, currentDownload: packName })
 
     try {
-      const response = await fetch(`/api/packs/${packId}/download`)
+      const response = await fetch(publicSlug ? `/api/public/packs/${encodeURIComponent(publicSlug)}/download` : `/api/packs/${packId}/download`)
 
       if (!response.ok) {
         throw new Error(await readApiError(response, 'Download failed'))
@@ -95,11 +95,11 @@ export function useDownload() {
     }
   }, [])
 
-  const downloadMarketplaceZip = useCallback(async (generationId: string) => {
+  const downloadMarketplaceZip = useCallback(async (packId: string, stickerIds: string[]) => {
     setState({ isDownloading: true, downloadError: null, currentDownload: 'marketplace package' })
 
     try {
-      const response = await fetch(`/api/session/marketplace-export?generationId=${generationId}`)
+      const response = await fetch(`/api/packs/${packId}/export`, { method: 'POST', headers: { Accept: 'application/zip', 'Content-Type': 'application/json' }, body: JSON.stringify({ stickerIds }) })
 
       if (!response.ok) {
         throw new Error(await readApiError(response, 'Export failed'))
@@ -116,9 +116,11 @@ export function useDownload() {
       document.body.removeChild(a)
 
       setState({ isDownloading: false, downloadError: null, currentDownload: null })
+      return true
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Export failed'
       setState({ isDownloading: false, downloadError: message, currentDownload: null })
+      return false
     }
   }, [])
 
@@ -143,9 +145,11 @@ export function useDownload() {
       document.body.removeChild(a)
 
       setState({ isDownloading: false, downloadError: null, currentDownload: null })
+      return true
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Export failed'
       setState({ isDownloading: false, downloadError: message, currentDownload: null })
+      return false
     }
   }, [])
 

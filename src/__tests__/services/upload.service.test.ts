@@ -24,6 +24,7 @@ vi.mock('@/src/lib/constants/session', () => ({
 // ---- Mock Supabase client factory ----
 
 interface ChainableMock {
+  throwOnError: ReturnType<typeof vi.fn>
   from: ReturnType<typeof vi.fn>
   select: ReturnType<typeof vi.fn>
   insert: ReturnType<typeof vi.fn>
@@ -38,6 +39,7 @@ interface ChainableMock {
 
 function createMockSupabaseClient() {
   const chainable: ChainableMock = {
+    throwOnError: vi.fn().mockResolvedValue({ error: null }),
     from: vi.fn(),
     select: vi.fn(),
     insert: vi.fn(),
@@ -296,15 +298,13 @@ describe('initiateUpload', () => {
     // Cookie exists -> select session by id -> single returns session
     chainable.single.mockResolvedValueOnce({ data: session, error: null })
 
-    storageBucket.createSignedUploadUrl.mockResolvedValue({
-      data: { signedUrl: 'https://signed.url', path: `${TEST_SESSION_ID}/123.png`, token: 'tok' },
-      error: null,
-    })
+    storageBucket.createSignedUploadUrl.mockImplementation(async (path: string) => ({
+      data: { signedUrl: 'https://signed.url', path, token: 'tok' }, error: null
+    }))
 
     const result = await initiateUpload(validMetadata)
 
-    // Should NOT have called insert since session already exists
-    expect(chainable.insert).not.toHaveBeenCalled()
+    expect(chainable.insert).toHaveBeenCalledExactlyOnceWith({storage_path:result.storagePath})
     expect(result.sessionId).toBe(TEST_SESSION_ID)
     expect(result.remainingGenerations).toBe(7)
   })
@@ -410,7 +410,7 @@ describe('completeUpload', () => {
     await expect(completeUpload(validInput)).rejects.toThrow(UploadServiceError)
     await expect(completeUpload(validInput)).rejects.toMatchObject({
       status: 401,
-      message: expect.stringContaining('Invalid session'),
+      message: expect.stringContaining('No session'),
     })
   })
 

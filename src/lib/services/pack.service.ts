@@ -1,559 +1,222 @@
-/**
- * Pack generation service
- * Orchestrates prompt generation, image generation, and storage
- */
-
+import { v5 as stableId } from 'uuid'
 import { createAdminClient } from '../supabase/admin'
-import { generateStickerPackPrompts, type GeneratedStickerPrompt } from './prompt.service'
-import { generateImage, resultToBase64 } from '../ai/provider'
+import { generationConfig, storageConfig } from '../config'
 import {
-  processForLine,
-  createMainImageComposite,
-  createTabImage,
-} from './image-processing.service'
-import { createPackZip } from '../utils/zip'
-import { getSignedUrl } from '../utils/storage'
-import { storageConfig, generationConfig } from '../config'
-import { refundPackGenerationCharge } from './credits.service'
-import type {
-  Language,
-  FidelityLevel,
-  StickerPack,
-  Sticker,
-  Generation,
-} from '../../types/database'
+  generateStickerPackPrompts,
+  buildPackStickerImagePrompt,
+  type GeneratedStickerPrompt,
+} from './prompt.service'
+import { processForLine, compressImage } from './image-processing.service'
+import { addTextOverlay } from './text-overlay.service'
+import { ImagePollPending } from '../ai/image-poll-pending'
+import { ImageRequiresSupport } from '../ai/image-requires-support'
+import { generateJobImage } from './image-job.service'
+import { resultToBase64, type ImageProvider } from '../ai/provider'
+import type { Generation, StylePreview } from '../../types/database'
 
-const { batchSize: BATCH_SIZE } = generationConfig
-
-export interface PackGenerationInput {
-  generationId: string
-  stylePreviewId: string
-  styleName: string
-  style: FidelityLevel
-  characterPrompt: string
-  language: Language
-  personalContext?: string
-  count?: number
-  referenceImageBase64?: string
-  referenceImageMimeType?: string
+export interface StickerJob {
+  id: string
+  image_provider: ImageProvider | null
+  generation_id: string
+  preview_id: string | null
+  repair_pack_id: string | null
+  repair_sticker_id: string | null
+  repair_instruction: string | null
+  created_at: string
+  retry_started_at: string | null
+  lease_token: string
+  prompts: GeneratedStickerPrompt[] | null
 }
 
-export interface PackGenerationProgress {
-  status: 'pending' | 'generating_prompts' | 'generating_images' | 'processing' | 'completed' | 'failed'
-  currentStep: number
-  totalSteps: number
-  message: string
-  completedStickers: number
-  totalStickers: number
-}
-
-export interface PackGenerationResult {
-  pack: StickerPack
-  stickers: Sticker[]
-  zipUrl: string | null
-  errors: string[]
-}
-
-export interface GenerationProgressSnapshot {
-  status: Generation['status']
-  packs: Array<{
-    id: string
-    styleName: string
-    stickersCompleted: number
-  }>
-  totalStickersPerPack: number
-}
-
-interface StickerWithBuffer {
-  sticker: Sticker
-  buffer: Buffer
-}
-
-type ProgressCallback = (progress: PackGenerationProgress) => void
-
-const STALE_PACK_GENERATION_MINUTES = 15
-
-/**
- * Generate a complete sticker pack
- */
 export async function generateStickerPack(
-  input: PackGenerationInput,
-  onProgress?: ProgressCallback
-): Promise<PackGenerationResult> {
-  const supabase = createAdminClient()
-  const errors: string[] = []
-  const count = input.count ?? 10
-  let createdPackId: string | null = null
-
-  const reportProgress = (progress: Partial<PackGenerationProgress>) => {
-    onProgress?.({
-      status: 'pending',
-      currentStep: 0,
-      totalSteps: 4,
-      message: '',
-      completedStickers: 0,
-      totalStickers: count,
-      ...progress,
-    })
-  }
-
-  try {
-    // Step 1: Generate prompts
-    reportProgress({
-      status: 'generating_prompts',
-      currentStep: 1,
-      message: 'Generating sticker prompts...',
-    })
-
-    const prompts = await generateStickerPackPrompts({
-      style: input.style,
-      characterDescription: input.characterPrompt,
-      language: input.language,
-      personalContext: input.personalContext,
-      count,
-    })
-
-    // Step 2: Create pack record
-    const { data: pack, error: packError } = await supabase
-      .from('sticker_packs')
-      .insert({
-        generation_id: input.generationId,
-        style_preview_id: input.stylePreviewId,
-        style_name: input.styleName,
-      })
-      .select()
+  job: StickerJob,
+  generation: Generation,
+  style: StylePreview,
+  provider: ImageProvider
+) {
+  const db = createAdminClient()
+  const bucket = db.storage.from(storageConfig.stickerBucket)
+  const { data: reference, error } = await bucket.download(
+    style.preview_storage_path
+  )
+  if (error || !reference) throw new Error('Selected preview is unavailable')
+  const referenceImage = Buffer.from(await reference.arrayBuffer()).toString(
+    'base64'
+  )
+  const prompts =
+    job.prompts ??
+    (await generateStickerPackPrompts({
+      style: style.fidelity_level,
+      characterDescription:
+        generation.style_description || 'character in the reference image',
+      personalContext: generation.personal_context ?? undefined,
+      language: generation.language,
+      count: generationConfig.defaultPackSize,
+    }))
+  if (prompts.length !== generationConfig.defaultPackSize)
+    throw new Error('Could not prepare ten distinct reactions')
+  if (!job.prompts) {
+    await db
+      .from('generation_jobs')
+      .update({ prompts })
+      .eq('id', job.id)
+      .eq('lease_token', job.lease_token)
+      .select('id')
       .single()
-
-    if (packError || !pack) {
-      throw new Error(`Failed to create pack record: ${packError?.message}`)
-    }
-    createdPackId = pack.id
-
-    // Step 3: Generate and process images
-    reportProgress({
-      status: 'generating_images',
-      currentStep: 2,
-      message: 'Generating sticker images...',
-    })
-
-    const stickersWithBuffers = await generateStickersInBatches(
-      pack.id,
-      input.generationId,
-      prompts,
-      supabase,
-      input.referenceImageBase64,
-      input.referenceImageMimeType,
-      (completed) => {
-        reportProgress({
-          status: 'generating_images',
-          currentStep: 2,
-          message: `Generated ${completed}/${count} stickers`,
-          completedStickers: completed,
-        })
+      .throwOnError()
+  }
+  await db
+    .from('sticker_packs')
+    .upsert(
+      {
+        id: job.id,
+        generation_id: generation.id,
+        style_preview_id: style.id,
+        style_name: style.style_name,
       },
-      errors
+      { onConflict: 'id', ignoreDuplicates: true }
     )
+    .throwOnError()
+  const { data: saved } = await db
+    .from('stickers')
+    .select('sequence_number')
+    .eq('pack_id', job.id)
+    .throwOnError()
+  const completed = new Set(saved.map((s) => s.sequence_number))
 
-    if (stickersWithBuffers.length === 0) {
-      throw new Error('No stickers were generated successfully')
-    }
-
-    if (stickersWithBuffers.length < count) {
-      throw new Error(`Only ${stickersWithBuffers.length}/${count} stickers were generated`)
-    }
-
-    const stickers = stickersWithBuffers.map(s => s.sticker)
-
-    // Build cache of buffers to avoid re-downloading for ZIP
-    const cachedBuffers = new Map<string, Buffer>()
-    for (const { sticker, buffer } of stickersWithBuffers) {
-      cachedBuffers.set(sticker.storage_path, buffer)
-    }
-
-    // Step 4: Create ZIP and pack images
-    reportProgress({
-      status: 'processing',
-      currentStep: 3,
-      message: 'Creating pack archive...',
-      completedStickers: stickers.length,
-    })
-
-    const zipUrl = await createAndStorePackZip(
-      pack.id,
-      input.generationId,
-      stickers,
-      input.styleName,
-      supabase,
-      cachedBuffers
+  async function render(prompt: GeneratedStickerPrompt, index: number) {
+    const number = index + 1
+    if (completed.has(number)) return
+    const description = buildPackStickerImagePrompt(
+      style.style_name,
+      prompt.scene,
+      [generation.style_description, generation.personal_context].filter(Boolean).join('. ')
     )
-
-    // Update pack with ZIP path
-    if (zipUrl) {
-      await supabase
-        .from('sticker_packs')
-        .update({ zip_storage_path: zipUrl })
-        .eq('id', pack.id)
-    }
-
-    reportProgress({
-      status: 'completed',
-      currentStep: 4,
-      message: 'Pack generation complete!',
-      completedStickers: stickers.length,
+    const result = await generateJobImage(job.id, String(number), provider, {
+      prompt: description,
+      referenceImage,
     })
-
-    return {
-      pack: { ...pack, zip_storage_path: zipUrl },
-      stickers,
-      zipUrl: zipUrl
-        ? await getSignedUrl(supabase, storageConfig.stickerBucket, zipUrl, 60 * 60)
-        : null,
-      errors,
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    errors.push(message)
-
-    if (createdPackId) {
-      await deletePacksWithArtifacts([createdPackId])
-    }
-
-    reportProgress({
-      status: 'failed',
-      currentStep: 0,
-      message: `Generation failed: ${message}`,
-      completedStickers: 0,
-    })
-
-    throw error
-  }
-}
-
-/**
- * Generate stickers in batches for parallel processing
- */
-async function generateStickersInBatches(
-  packId: string,
-  generationId: string,
-  prompts: GeneratedStickerPrompt[],
-  supabase: ReturnType<typeof createAdminClient>,
-  referenceImageBase64: string | undefined,
-  referenceImageMimeType: string | undefined,
-  onProgress: (completed: number) => void,
-  errors: string[]
-): Promise<StickerWithBuffer[]> {
-  const stickers: StickerWithBuffer[] = []
-  let completed = 0
-
-  // Process in batches
-  for (let i = 0; i < prompts.length; i += BATCH_SIZE) {
-    const batch = prompts.slice(i, i + BATCH_SIZE)
-
-    const results = await Promise.allSettled(
-      batch.map((prompt, batchIndex) =>
-        generateSingleSticker(
-          packId,
-          generationId,
-          prompt,
-          i + batchIndex + 1, // 1-indexed sequence number
-          supabase,
-          referenceImageBase64,
-          referenceImageMimeType
+    const { data } = await resultToBase64(result)
+    const art = await processForLine(Buffer.from(data, 'base64'))
+    const prefix = `${generation.id}/${job.id}/${number}`
+    const caption =
+      generation.captions?.[index] ||
+      (prompt.hasText ? prompt.textContent : null)
+    const image = caption
+      ? await compressImage(
+          await addTextOverlay(art, caption, { language: generation.language }),
+          300
         )
-      )
-    )
-
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        stickers.push(result.value)
-      } else {
-        const errorMsg = result.reason?.message ?? 'Unknown error'
-        console.error('Sticker generation failed:', errorMsg)
-
-        // Track non-critical errors
-        if (!errorMsg.includes('CONTENT_MODERATED')) {
-          errors.push(`Sticker failed: ${errorMsg}`)
-        }
-      }
-      completed++
-      onProgress(completed)
+      : art
+    for (const [path, bytes] of [
+      [prefix + '-art.png', art],
+      [prefix + '.png', image],
+    ] as const) {
+      const upload = await bucket.upload(path, bytes, {
+        contentType: 'image/png',
+        upsert: true,
+      })
+      if (upload.error) throw upload.error
     }
+    await db
+      .from('stickers')
+      .upsert(
+        {
+          id: stableId(String(number), job.id),
+          pack_id: job.id,
+          sequence_number: number,
+          storage_path: prefix + '.png',
+          artwork_path: prefix + '-art.png',
+          emotion: prompt.emotion,
+          has_text: Boolean(caption),
+          text_content: caption,
+          prompt_used: description,
+        },
+        { onConflict: 'id', ignoreDuplicates: true }
+      )
+      .throwOnError()
   }
-
-  return stickers
+  for (let i = 0; i < prompts.length; i += generationConfig.batchSize) {
+    const batch = await Promise.allSettled(
+      prompts
+        .slice(i, i + generationConfig.batchSize)
+        .map((prompt, offset) => render(prompt, i + offset))
+    )
+    for (const result of batch)
+      if (result.status === 'rejected' && result.reason instanceof ImageRequiresSupport)
+        throw result.reason
+    for (const result of batch)
+      if (result.status === 'rejected' && !(result.reason instanceof ImagePollPending))
+        throw result.reason
+    for (const result of batch)
+      if (result.status === 'rejected') throw result.reason
+  }
 }
 
-/**
- * Generate a single sticker without resubmitting paid requests
- */
-async function generateSingleSticker(
-  packId: string,
-  generationId: string,
-  prompt: GeneratedStickerPrompt,
-  sequenceNumber: number,
-  supabase: ReturnType<typeof createAdminClient>,
-  referenceImageBase64?: string,
-  referenceImageMimeType?: string
-): Promise<StickerWithBuffer> {
-  // Submit once; storage or processing errors must not buy another image.
-  const result = await generateImage({
-    prompt: prompt.fullPrompt,
-    referenceImage: referenceImageBase64,
-    referenceImageMimeType,
+export async function repairSticker(
+  job: StickerJob,
+  generation: Generation,
+  style: StylePreview,
+  provider: ImageProvider
+) {
+  const db = createAdminClient()
+  const bucket = db.storage.from(storageConfig.stickerBucket)
+  const { data: sticker } = await db
+    .from('stickers')
+    .select('*')
+    .eq('id', job.repair_sticker_id)
+    .single()
+    .throwOnError()
+  const prefix = `${generation.id}/${job.repair_pack_id}/repair-${job.id}`
+  if (sticker.artwork_path === prefix + '-art.png') return
+  const { data: reference, error } = await bucket.download(
+    style.preview_storage_path
+  )
+  if (error) throw error
+  const prompt = `Redraw this ${style.style_name} sticker. ${job.repair_instruction}. Expression: ${sticker.emotion}. Keep the character and illustration style of the reference. No lettering.`
+  const result = await generateJobImage(job.id, 'repair', provider, {
+    prompt,
+    referenceImage: Buffer.from(await reference.arrayBuffer()).toString(
+      'base64'
+    ),
   })
-
-  // Convert to base64 if needed
-  const { data: base64Data } = await resultToBase64(result)
-  const buffer = Buffer.from(base64Data, 'base64')
-
-  // Process for LINE specs
-  const processedBuffer = await processForLine(buffer)
-
-  // Upload to storage
-  const storagePath = `${generationId}/${packId}/${String(sequenceNumber).padStart(2, '0')}.png`
-  const { error: uploadError } = await supabase.storage
-    .from(storageConfig.stickerBucket)
-    .upload(storagePath, processedBuffer, {
+  const { data } = await resultToBase64(result)
+  const art = await processForLine(Buffer.from(data, 'base64'))
+  const image = sticker.text_content
+    ? await compressImage(
+        await addTextOverlay(art, sticker.text_content, {
+          language: generation.language,
+        }),
+        300
+      )
+    : art
+  for (const [path, bytes] of [
+    [prefix + '-art.png', art],
+    [prefix + '.png', image],
+  ] as const) {
+    const { error } = await bucket.upload(path, bytes, {
       contentType: 'image/png',
       upsert: true,
     })
-
-  if (uploadError) {
-    throw new Error(`Storage upload failed: ${uploadError.message}`)
+    if (error) throw error
   }
-
-  // Create sticker record
-  const { data: sticker, error: dbError } = await supabase
+  const updated = await db
     .from('stickers')
-    .insert({
-      pack_id: packId,
-      storage_path: storagePath,
-      sequence_number: sequenceNumber,
-      emotion: prompt.emotion,
-      has_text: prompt.hasText,
-      text_content: prompt.textContent,
-      prompt_used: prompt.fullPrompt,
-    })
-    .select()
-    .single()
-
-  if (dbError || !sticker) {
-    // Clean up uploaded file
-    await supabase.storage.from(storageConfig.stickerBucket).remove([storagePath])
-    throw new Error(`Database insert failed: ${dbError?.message}`)
-  }
-
-  return { sticker, buffer: processedBuffer }
-}
-
-/**
- * Create ZIP and upload to storage
- */
-async function createAndStorePackZip(
-  packId: string,
-  generationId: string,
-  stickers: Sticker[],
-  packName: string,
-  supabase: ReturnType<typeof createAdminClient>,
-  cachedBuffers?: Map<string, Buffer>
-): Promise<string | null> {
-  try {
-    // Use cached buffers when available, fall back to downloading
-    const stickerData = await Promise.all(
-      stickers.map(async sticker => {
-        const cached = cachedBuffers?.get(sticker.storage_path)
-        let buffer: Buffer
-
-        if (cached) {
-          buffer = cached
-        } else {
-          const { data, error } = await supabase.storage
-            .from(storageConfig.stickerBucket)
-            .download(sticker.storage_path)
-
-          if (error || !data) {
-            throw new Error(`Failed to download sticker: ${sticker.storage_path}`)
-          }
-
-          buffer = Buffer.from(await data.arrayBuffer())
-        }
-
-        return {
-          sequenceNumber: sticker.sequence_number,
-          buffer,
-          emotion: sticker.emotion ?? undefined,
-          hasText: sticker.has_text,
-          textContent: sticker.text_content,
-        }
-      })
-    )
-
-    // Create pack images from first stickers
-    const stickerBuffers = stickerData
-      .sort((a, b) => a.sequenceNumber - b.sequenceNumber)
-      .map(s => s.buffer)
-
-    const [mainImage, tabImage] = await Promise.all([
-      createMainImageComposite(stickerBuffers.slice(0, 4)),
-      createTabImage(stickerBuffers[0]),
-    ])
-
-    // Create ZIP
-    const zipBuffer = await createPackZip({
-      stickers: stickerData,
-      mainImage,
-      tabImage,
-      packName,
-    })
-
-    // Upload ZIP
-    const zipPath = `${generationId}/${packId}/${packName.replace(/\s+/g, '_')}.zip`
-    const { error: uploadError } = await supabase.storage
-      .from(storageConfig.stickerBucket)
-      .upload(zipPath, zipBuffer, {
-        contentType: 'application/zip',
-        upsert: true,
-      })
-
-    if (uploadError) {
-      console.error('ZIP upload failed:', uploadError)
-      return null
-    }
-
-    return zipPath
-  } catch (error) {
-    console.error('Failed to create pack ZIP:', error)
-    return null
-  }
-}
-
-/**
- * Get generation progress from database
- */
-export async function getGenerationProgress(generationId: string): Promise<GenerationProgressSnapshot | null> {
-  const supabase = createAdminClient()
-
-  const { data: generation } = await supabase
-    .from('generations')
-    .select('*, sticker_packs(*, stickers(*))')
-    .eq('id', generationId)
-    .single()
-
-  if (!generation) {
-    return null
-  }
-
-  const packs = (generation as Generation & {
-    sticker_packs: Array<StickerPack & { stickers: Sticker[] }>
-  }).sticker_packs ?? []
-
-  return {
-    status: generation.status,
-    packs: packs.map((pack) => ({
-      id: pack.id,
-      styleName: pack.style_name,
-      stickersCompleted: pack.stickers?.length ?? 0,
-    })),
-    totalStickersPerPack: generationConfig.defaultPackSize,
-  }
-}
-
-export async function deletePacksWithArtifacts(packIds: string[]): Promise<void> {
-  if (packIds.length === 0) return
-
-  const supabase = createAdminClient()
-  const { data: packs, error: packsError } = await supabase
-    .from('sticker_packs')
-    .select('id, zip_storage_path, marketplace_zip_path')
-    .in('id', packIds)
-
-  if (packsError) {
-    throw new Error(`Failed to fetch packs for cleanup: ${packsError.message}`)
-  }
-
-  const { data: stickers, error: stickersError } = await supabase
-    .from('stickers')
-    .select('storage_path')
-    .in('pack_id', packIds)
-
-  if (stickersError) {
-    throw new Error(`Failed to fetch stickers for cleanup: ${stickersError.message}`)
-  }
-
-  const storagePaths = new Set<string>()
-  for (const pack of packs ?? []) {
-    if (pack.zip_storage_path) storagePaths.add(pack.zip_storage_path)
-    if (pack.marketplace_zip_path) storagePaths.add(pack.marketplace_zip_path)
-  }
-  for (const sticker of stickers ?? []) {
-    storagePaths.add(sticker.storage_path)
-  }
-
-  const paths = [...storagePaths]
-  for (let i = 0; i < paths.length; i += 100) {
-    const chunk = paths.slice(i, i + 100)
-    const { error } = await supabase.storage
-      .from(storageConfig.stickerBucket)
-      .remove(chunk)
-
-    if (error) {
-      throw new Error(`Failed to remove pack storage artifacts: ${error.message}`)
-    }
-  }
-
-  const { error: deleteError } = await supabase
-    .from('sticker_packs')
-    .delete()
-    .in('id', packIds)
-
-  if (deleteError) {
-    throw new Error(`Failed to delete pack rows: ${deleteError.message}`)
-  }
-}
-
-export async function reconcileStalePackGeneration(
-  generation: Pick<
-    Generation,
-    | 'id'
-    | 'status'
-    | 'pack_generation_started_at'
-    | 'pack_credit_cost'
-  >
-): Promise<boolean> {
-  if (generation.status !== 'processing' || !generation.pack_generation_started_at) {
-    return false
-  }
-
-  const startedAt = new Date(generation.pack_generation_started_at).getTime()
-  const staleAfterMs = STALE_PACK_GENERATION_MINUTES * 60 * 1000
-  if (Number.isNaN(startedAt) || Date.now() - startedAt < staleAfterMs) {
-    return false
-  }
-
-  const supabase = createAdminClient()
-  const { data: packs, error: packsError } = await supabase
-    .from('sticker_packs')
-    .select('id')
-    .eq('generation_id', generation.id)
-
-  if (packsError) {
-    throw new Error(`Failed to fetch stale packs: ${packsError.message}`)
-  }
-
-  await deletePacksWithArtifacts((packs ?? []).map((pack) => pack.id))
-  await refundPackGenerationCharge(generation.id, generation.pack_credit_cost)
-
-  const { error } = await supabase
-    .from('generations')
     .update({
-      status: 'failed',
-      completed_at: new Date().toISOString(),
+      storage_path: prefix + '.png',
+      artwork_path: prefix + '-art.png',
+      prompt_used: prompt,
     })
-    .eq('id', generation.id)
-
-  if (error) {
-    throw new Error(`Failed to mark stale generation failed: ${error.message}`)
+    .eq('id', sticker.id)
+    .eq('storage_path', sticker.storage_path)
+    .select('id')
+    .maybeSingle()
+    .throwOnError()
+  if (!updated.data) {
+    await bucket.remove([prefix + '.png', prefix + '-art.png'])
+    throw new Error('Sticker changed during redraw')
   }
-
-  return true
+  await bucket.remove(
+    [sticker.storage_path, sticker.artwork_path].filter(Boolean)
+  )
 }

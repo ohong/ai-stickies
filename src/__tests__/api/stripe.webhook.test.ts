@@ -1,147 +1,67 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-
-vi.mock('@/src/lib/stripe/client', () => ({
-  getStripe: vi.fn(),
-}))
-
-vi.mock('@/src/lib/services/credits.service', () => ({
-  completePurchase: vi.fn(),
-}))
-
+import Stripe from 'stripe'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '@/app/api/stripe/webhook/route'
 import { createAdminClient } from '@/src/lib/supabase/admin'
-import { getStripe } from '@/src/lib/stripe/client'
-import { completePurchase } from '@/src/lib/services/credits.service'
 
-function webhookRequest() {
-  return new Request('http://localhost:3000/api/stripe/webhook', {
+const orderId = '78c66544-d030-4cc7-9c73-9c63933235ea'
+const webhookSecret = 'whsec_fixture'
+const checkout = {
+  id: 'cs_test_1',
+  mode: 'payment',
+  payment_status: 'paid',
+  amount_total: 999,
+  currency: 'usd',
+  metadata: { app: 'ai-stickies', order_id: orderId },
+}
+
+function eventRequest(type: string, object: object, livemode = false) {
+  const payload = JSON.stringify({ livemode, type, data: { object } })
+  const signature = Stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret })
+  return new Request('http://localhost/api/stripe/webhook', {
     method: 'POST',
-    headers: { 'stripe-signature': 'sig_test' },
-    body: '{}',
+    body: payload,
+    headers: { 'stripe-signature': signature },
   })
 }
 
-function mockStripeEvent(event: unknown) {
-  vi.mocked(getStripe).mockReturnValue({
-    webhooks: {
-      constructEvent: vi.fn().mockReturnValue(event),
-    },
-  } as unknown as ReturnType<typeof getStripe>)
-}
-
-function purchaseLookupMock(purchase = {
-  id: 'purchase-1',
-  status: 'pending',
-  user_id: 'user-1',
-  credits_purchased: 10,
-}) {
-  const builder = {
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    maybeSingle: vi.fn().mockResolvedValue({ data: purchase, error: null }),
-  }
-
-  return {
-    from: vi.fn(() => builder),
-  }
-}
+const rpc = vi.fn()
 
 describe('POST /api/stripe/webhook', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(completePurchase).mockResolvedValue(10)
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', webhookSecret)
+    vi.stubEnv('VERCEL_ENV', '')
+    rpc.mockResolvedValue({ data: null, error: null })
+    vi.mocked(createAdminClient).mockReturnValue({ rpc } as unknown as ReturnType<typeof createAdminClient>)
   })
 
-  it('does not grant credits for unpaid checkout.session.completed events', async () => {
-    mockStripeEvent({
-      type: 'checkout.session.completed',
-      data: {
-        object: {
-          id: 'cs_unpaid',
-          payment_status: 'unpaid',
-          metadata: { user_id: 'user-1', credit_pack_id: 'pack-1' },
-        },
-      },
-    })
+  afterEach(() => vi.unstubAllEnvs())
 
-    const response = await POST(webhookRequest())
+  it.each(['checkout.session.completed', 'checkout.session.async_payment_succeeded'])(
+    'fulfills a verified paid order from %s', async (type) => {
+      const response = await POST(eventRequest(type, checkout))
 
-    expect(response.status).toBe(200)
-    expect(completePurchase).not.toHaveBeenCalled()
-    expect(createAdminClient).not.toHaveBeenCalled()
-  })
-
-  it('grants credits for paid checkout.session.completed events', async () => {
-    mockStripeEvent({
-      type: 'checkout.session.completed',
-      data: {
-        object: {
-          id: 'cs_paid',
-          payment_status: 'paid',
-          metadata: { user_id: 'user-1', credit_pack_id: 'pack-1' },
-        },
-      },
-    })
-    vi.mocked(createAdminClient).mockReturnValue(
-      purchaseLookupMock() as unknown as ReturnType<typeof createAdminClient>
-    )
-
-    const response = await POST(webhookRequest())
-
-    expect(response.status).toBe(200)
-    expect(completePurchase).toHaveBeenCalledWith('purchase-1')
-  })
-
-  it('grants credits for checkout.session.async_payment_succeeded events', async () => {
-    mockStripeEvent({
-      type: 'checkout.session.async_payment_succeeded',
-      data: {
-        object: {
-          id: 'cs_async_paid',
-          payment_status: 'paid',
-          metadata: { user_id: 'user-1', credit_pack_id: 'pack-1' },
-        },
-      },
-    })
-    vi.mocked(createAdminClient).mockReturnValue(
-      purchaseLookupMock() as unknown as ReturnType<typeof createAdminClient>
-    )
-
-    const response = await POST(webhookRequest())
-
-    expect(response.status).toBe(200)
-    expect(completePurchase).toHaveBeenCalledWith('purchase-1')
-  })
-
-  it('marks pending purchases failed for checkout.session.async_payment_failed events', async () => {
-    mockStripeEvent({
-      type: 'checkout.session.async_payment_failed',
-      data: {
-        object: {
-          id: 'cs_failed',
-          payment_status: 'unpaid',
-        },
-      },
-    })
-
-    const builder = {
-      update: vi.fn().mockReturnThis(),
-      eq: vi.fn(),
+      expect(response.status).toBe(200)
+      expect(rpc).toHaveBeenCalledWith('fulfill_sticker_pack_order', {
+        p_order: orderId, p_checkout: checkout.id,
+      })
     }
-    builder.eq
-      .mockReturnValueOnce(builder)
-      .mockResolvedValueOnce({ error: null })
+  )
 
-    vi.mocked(createAdminClient).mockReturnValue({
-      from: vi.fn(() => builder),
-    } as unknown as ReturnType<typeof createAdminClient>)
+  it('ignores incomplete payments and sessions for another app', async () => {
+    expect((await POST(eventRequest('checkout.session.completed', { ...checkout, payment_status: 'unpaid' }))).status).toBe(200)
+    expect((await POST(eventRequest('checkout.session.completed', { ...checkout, metadata: { purchase_type: 'pro_membership' } }))).status).toBe(200)
+    expect(rpc).not.toHaveBeenCalled()
+  })
 
-    const response = await POST(webhookRequest())
+  it('rejects a paid amount that differs from the sticker pack price', async () => {
+    expect((await POST(eventRequest('checkout.session.completed', { ...checkout, amount_total: 998 }))).status).toBe(400)
+    expect(rpc).not.toHaveBeenCalled()
+  })
 
-    expect(response.status).toBe(200)
-    expect(builder.update).toHaveBeenCalledWith({ status: 'failed' })
-    expect(builder.eq).toHaveBeenCalledWith('stripe_session_id', 'cs_failed')
-    expect(builder.eq).toHaveBeenCalledWith('status', 'pending')
-    expect(completePurchase).not.toHaveBeenCalled()
+  it('rejects sandbox events in production', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production')
+    expect((await POST(eventRequest('checkout.session.completed', checkout))).status).toBe(400)
+    expect(rpc).not.toHaveBeenCalled()
   })
 })

@@ -6,10 +6,13 @@
 import { createAdminClient } from '../supabase/admin'
 import { getSignedUrl } from '../utils/storage'
 import { storageConfig } from '../config'
-import type { StickerPack, Sticker } from '../../types/database'
+import type { Sticker } from '../../types/database'
 
-export interface PackWithStickers extends StickerPack {
-  stickers: Array<Sticker & { imageUrl: string }>
+export interface PackWithStickers {
+  id: string
+  style_name: string
+  view_count: number
+  stickers: Array<{ id: string; emotion: string | null; imageUrl: string }>
 }
 
 const SLUG_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
@@ -40,63 +43,18 @@ export async function publishPack(
 ): Promise<{ slug: string }> {
   const supabase = createAdminClient()
 
-  // Fetch pack with generation for ownership check
-  const { data: pack, error: fetchError } = await supabase
-    .from('sticker_packs')
-    .select('*, generations!inner(session_id, user_id)')
-    .eq('id', packId)
-    .single()
-
-  if (fetchError || !pack) {
-    throw new Error('Pack not found')
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const {data,error} = await supabase.rpc('publish_ready_pack',{
+      p_pack:packId,p_session:sessionId,p_user:authenticatedUserId ?? null,p_slug:generateShareSlug(),
+    })
+    if (!error) return {slug:data}
+    if (error.code === '23505') continue
+    if (error.code === 'P0002') throw new Error('Pack not found')
+    if (error.message === 'ACCESS_DENIED') throw new Error('Access denied')
+    if (error.message === 'PACK_INCOMPLETE') throw new Error('Pack is still being generated')
+    throw error
   }
-
-  const generation = (pack as Record<string, unknown>).generations as {
-    session_id: string
-    user_id: string | null
-  }
-  const ownsViaSession = sessionId !== null && generation.session_id === sessionId
-  const ownsViaUser = authenticatedUserId != null && generation.user_id === authenticatedUserId
-  if (!ownsViaSession && !ownsViaUser) {
-    throw new Error('Access denied')
-  }
-
-  // If already public with a slug, return existing slug
-  if (pack.is_public && pack.share_slug) {
-    return { slug: pack.share_slug }
-  }
-
-  // Generate a unique slug with retry
-  let slug = generateShareSlug()
-  let attempts = 0
-  const maxAttempts = 5
-
-  while (attempts < maxAttempts) {
-    const { data: existing } = await supabase
-      .from('sticker_packs')
-      .select('id')
-      .eq('share_slug', slug)
-      .single()
-
-    if (!existing) break
-    slug = generateShareSlug()
-    attempts++
-  }
-
-  if (attempts >= maxAttempts) {
-    throw new Error('Failed to generate unique slug')
-  }
-
-  const { error: updateError } = await supabase
-    .from('sticker_packs')
-    .update({ is_public: true, share_slug: slug })
-    .eq('id', packId)
-
-  if (updateError) {
-    throw new Error(`Failed to publish pack: ${updateError.message}`)
-  }
-
-  return { slug }
+  throw new Error('Could not allocate a share link')
 }
 
 /**
@@ -124,7 +82,7 @@ export async function unpublishPack(
     session_id: string
     user_id: string | null
   }
-  const ownsViaSession = sessionId !== null && generation.session_id === sessionId
+  const ownsViaSession = !generation.user_id && sessionId !== null && generation.session_id === sessionId
   const ownsViaUser = authenticatedUserId != null && generation.user_id === authenticatedUserId
   if (!ownsViaSession && !ownsViaUser) {
     throw new Error('Access denied')
@@ -150,7 +108,8 @@ export async function getPackBySlug(
 
   const { data: pack, error } = await supabase
     .from('sticker_packs')
-    .select('*, stickers(*)')
+    .select('id,style_name,view_count,stickers(id,emotion,storage_path,sequence_number)')
+    .eq('ready',true)
     .eq('share_slug', slug)
     .eq('is_public', true)
     .single()
@@ -162,7 +121,8 @@ export async function getPackBySlug(
   const stickers = await Promise.all((pack.stickers as Sticker[])
     .sort((a, b) => a.sequence_number - b.sequence_number)
     .map(async (sticker) => ({
-      ...sticker,
+      id: sticker.id,
+      emotion: sticker.emotion,
       imageUrl: await getSignedUrl(
         supabase,
         storageConfig.stickerBucket,
@@ -171,7 +131,7 @@ export async function getPackBySlug(
       ),
     })))
 
-  return { ...pack, stickers } as PackWithStickers
+  return { id: pack.id, style_name: pack.style_name, view_count: pack.view_count, stickers }
 }
 
 /**

@@ -1,9 +1,7 @@
-import { cookies } from 'next/headers'
 import { createAdminClient } from '@/src/lib/supabase/admin'
-import { SESSION_COOKIE_NAME } from '@/src/lib/constants/session'
 import { storageConfig } from '@/src/lib/config'
 import { getSignedUrl } from '@/src/lib/utils/storage'
-import { getOrCreateSession, getSession, setSessionCookie } from '@/src/lib/services/session.service'
+import { getOrCreateSession, getSessionFromCookie, setSessionCookie } from '@/src/lib/services/session.service'
 import type { Session, Upload } from '@/src/types/database'
 
 interface UploadMetadata {
@@ -96,19 +94,14 @@ async function getOrCreateSessionContext(): Promise<SessionContext> {
 }
 
 async function getSessionContextFromCookie(): Promise<SessionContext> {
-  const cookieStore = await cookies()
-  const sessionId = cookieStore.get(SESSION_COOKIE_NAME)?.value
+  const session = await getSessionFromCookie()
 
-  if (!sessionId) {
+  if (!session) {
     throw new UploadServiceError('No session found', 401)
   }
 
   const supabase = createAdminClient()
-  const session = await getSession(sessionId)
-
-  if (!session) {
-    throw new UploadServiceError('Invalid session', 401)
-  }
+  const sessionId = session.id
 
   await setSessionCookie(sessionId)
 
@@ -134,7 +127,7 @@ function assertRemainingGenerations(session: Session): number {
 }
 
 function createStoragePath(sessionId: string, metadata: UploadMetadata): string {
-  const timestamp = Date.now()
+  const timestamp = crypto.randomUUID()
   const extension = inferExtension(metadata.fileName, metadata.mimeType)
   return `${sessionId}/${timestamp}.${extension}`
 }
@@ -280,7 +273,11 @@ async function persistUploadRecord(
     .single()
 
   if (error || !upload) {
-    if (options.removeOnInsertFailure) {
+    if (error?.code === '23505') {
+      const saved = await getExistingUpload(supabase,sessionId,input.storagePath)
+      if (saved) return buildUploadResponse(session,sessionId,saved.id,input.storagePath,supabase)
+    }
+    if (options.removeOnInsertFailure && error?.code === 'P0001') {
       await supabase.storage.from(storageConfig.uploadBucket).remove([input.storagePath])
     }
 
@@ -300,6 +297,8 @@ export async function initiateUpload(
   const context = await getOrCreateSessionContext()
   const remainingGenerations = assertRemainingGenerations(context.session)
   const storagePath = createStoragePath(context.sessionId, metadata)
+
+  await context.supabase.from('pending_uploads').insert({ storage_path: storagePath }).throwOnError()
 
   const { data, error } = await context.supabase.storage
     .from(storageConfig.uploadBucket)
@@ -347,6 +346,7 @@ export async function uploadFile(file: File): Promise<CompleteUploadResult> {
     fileSize: file.size,
   })
 
+  await context.supabase.from('pending_uploads').insert({storage_path:storagePath}).throwOnError()
   const arrayBuffer = await file.arrayBuffer()
   const buffer = new Uint8Array(arrayBuffer)
 

@@ -60,7 +60,7 @@ async function mockSessionApi(page: Page, overrides: Record<string, unknown> = {
   })
 }
 
-async function mockGenerationApi(page: Page) {
+async function mockGenerationApi(page: Page, overrides: Record<string, unknown> = {}) {
   await page.route(`**/api/generations/${MOCK_GENERATION_ID}`, (route) => {
     route.fulfill({
       status: 200,
@@ -73,180 +73,81 @@ async function mockGenerationApi(page: Page) {
           createdAt: '2026-01-15T10:00:00Z',
         },
         previews: mockPreviews,
+        checkoutAvailable: true,
+        ...overrides,
       }),
     })
   })
 }
 
-async function mockGeneratePacksApi(page: Page) {
-  await page.route('**/api/generate/packs', (route) => {
-    route.fulfill({
-      status: 202,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        generationId: MOCK_GENERATION_ID,
-      }),
-    })
-  })
-}
+test.describe('Choose a sticker style', () => {
+  const stylesUrl = `/create/styles?generationId=${MOCK_GENERATION_ID}`
 
-// ==========================================================================
-// Redirect behavior
-// ==========================================================================
-
-test.describe('Styles Page - Redirect', () => {
-  test('shows error state when no generationId is in URL', async ({ page }) => {
-    await mockSessionApi(page)
-    await page.goto('/create/styles')
-
-    // The page shows "No generation ID provided" error
-    const errorText = page.getByText(/no generation id provided/i)
-      .or(page.getByText(/generation not found/i))
-    await expect(errorText).toBeVisible({ timeout: 10000 })
-
-    // Should show a "Back to Create" button
-    const backBtn = page.getByRole('button', { name: /back to create/i })
-    await expect(backBtn).toBeVisible()
-  })
-})
-
-// ==========================================================================
-// Style Selection
-// ==========================================================================
-
-test.describe('Styles Page - Style Selection', () => {
   test.beforeEach(async ({ page }) => {
     await mockSessionApi(page)
     await mockGenerationApi(page)
-    await mockGeneratePacksApi(page)
-    await page.goto(`/create/styles?generationId=${MOCK_GENERATION_ID}`)
-
-    // Wait for previews to load
-    await page.waitForSelector('[role="checkbox"]', { timeout: 10000 })
   })
 
-  test('shows 5 style preview cards when loaded', async ({ page }) => {
-    const styleCards = page.locator('[role="checkbox"]')
-    await expect(styleCards).toHaveCount(5)
-
-    // Verify each style name is displayed
-    for (const preview of mockPreviews) {
-      await expect(page.getByRole('heading', { name: preview.styleName })).toBeVisible()
-    }
+  test('prompts the visitor to start over without a generation', async ({ page }) => {
+    await page.goto('/create/styles')
+    await expect(page.getByRole('heading', { name: 'No generation ID provided' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Back to Create' })).toBeVisible()
   })
 
-  test('can select and deselect style cards', async ({ page }) => {
-    const firstCard = page.locator('[role="checkbox"]').first()
-
-    // Initially unchecked
-    await expect(firstCard).toHaveAttribute('aria-checked', 'false')
-
-    // Click to select
-    await firstCard.click()
-    await expect(firstCard).toHaveAttribute('aria-checked', 'true')
-
-    // Click again to deselect
-    await firstCard.click()
-    await expect(firstCard).toHaveAttribute('aria-checked', 'false')
+  test('shows five free previews and requires exactly one style for checkout', async ({ page }) => {
+    await page.goto(stylesUrl)
+    const choices = page.getByRole('radio')
+    const checkout = page.getByRole('button', { name: 'Buy 10 stickers · $9.99' })
+    await expect(choices).toHaveCount(5)
+    await expect(checkout).toBeDisabled()
+    await choices.nth(0).click()
+    await expect(choices.nth(0)).toBeChecked()
+    await choices.nth(1).click()
+    await expect(choices.nth(0)).not.toBeChecked()
+    await expect(choices.nth(1)).toBeChecked()
+    await expect(checkout).toBeEnabled()
   })
 
-  test('selection summary updates with count', async ({ page }) => {
-    // Initially shows "Select at least 1 style"
-    await expect(page.getByText(/select at least 1 style/i)).toBeVisible()
-
-    // Select first card
-    await page.locator('[role="checkbox"]').first().click()
-    await expect(page.getByText(/1 style selected/i)).toBeVisible()
-
-    // Select second card
-    await page.locator('[role="checkbox"]').nth(1).click()
-    await expect(page.getByText(/2 styles selected/i)).toBeVisible()
-  })
-
-  test('cannot proceed with 0 selections', async ({ page }) => {
-    // Generate button should exist but be disabled with 0 selections
-    const generateBtn = page.getByRole('button', { name: /generate.*pack/i })
-    await expect(generateBtn).toBeVisible()
-    await expect(generateBtn).toBeDisabled()
-  })
-
-  test('can proceed with 1-5 selections', async ({ page }) => {
-    // Select one style
-    await page.locator('[role="checkbox"]').first().click()
-
-    // Generate button should now be enabled
-    const generateBtn = page.getByRole('button', { name: /generate.*pack/i })
-    await expect(generateBtn).toBeEnabled()
-
-    // Select all 5 styles
-    for (let i = 1; i < 5; i++) {
-      await page.locator('[role="checkbox"]').nth(i).click()
-    }
-
-    // Button should still be enabled with 5 selections
-    await expect(generateBtn).toBeEnabled()
-  })
-
-  test('"Generate" button shows estimated time when styles selected', async ({ page }) => {
-    // Select 2 styles
-    await page.locator('[role="checkbox"]').nth(0).click()
-    await page.locator('[role="checkbox"]').nth(1).click()
-
-    // SelectionSummary shows "Est. X min"
-    const estimatedTime = page.getByText(/est\.\s*\d+\s*min/i)
-    await expect(estimatedTime).toBeVisible()
-  })
-
-  test('auth-required pack generation redirects to login with selected styles preserved', async ({ page }) => {
-    await page.unroute('**/api/generate/packs')
-    await page.route('**/api/generate/packs', (route) => {
-      route.fulfill({
-        status: 401,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          error: 'Login required to generate sticker packs',
-          code: 'AUTH_REQUIRED',
-        }),
-      })
+  test('shows previews and access to purchased work when checkout is unavailable', async ({ page }) => {
+    await mockGenerationApi(page, {
+      checkoutAvailable: false,
+      orders: [{ previewId: 'preview-2', purchaseStatus: 'paid' }],
     })
+    await page.goto(stylesUrl)
+    await page.getByRole('radio', { name: 'Chibi style' }).click()
+    await expect(page.getByText('Pack purchases are temporarily unavailable.', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: /buy 10 stickers/i })).toHaveCount(0)
+    await page.getByRole('radio', { name: 'Minimalist style' }).click()
+    await expect(page.getByRole('button', { name: 'View your pack' })).toBeEnabled()
+  })
 
-    await page.locator('[role="checkbox"]').nth(0).click()
-    await page.locator('[role="checkbox"]').nth(1).click()
-
-    await page.getByRole('button', { name: /generate 2 packs/i }).click()
+  test('preserves the chosen style through sign-in', async ({ page }) => {
+    await page.route('**/api/stripe/checkout', route => route.fulfill({
+      status: 401,
+      json: { code: 'AUTH_REQUIRED', error: 'Sign in to continue' },
+    }))
+    await page.goto(stylesUrl)
+    await page.getByRole('radio', { name: 'Minimalist style' }).click()
+    await page.getByRole('button', { name: 'Buy 10 stickers · $9.99' }).click()
     await expect(page).toHaveURL(/\/login\?next=/)
-    await expect(page.getByRole('heading', { name: /sign in to ai stickies/i })).toBeVisible()
-
-    const loginUrl = new URL(page.url())
-    const next = loginUrl.searchParams.get('next')
-    expect(next).toBe(`/create/styles?generationId=${MOCK_GENERATION_ID}&selected=preview-1,preview-2`)
-
+    const next = new URL(page.url()).searchParams.get('next')
+    expect(next).toBe(stylesUrl + '&selected=preview-2')
     await page.goto(next!)
-    await expect(page.locator('[role="checkbox"]').nth(0)).toHaveAttribute('aria-checked', 'true')
-    await expect(page.locator('[role="checkbox"]').nth(1)).toHaveAttribute('aria-checked', 'true')
-  })
-})
-
-// ==========================================================================
-// Pack Configuration
-// ==========================================================================
-
-test.describe('Styles Page - Pack Info', () => {
-  test('shows step 2 heading', async ({ page }) => {
-    await mockSessionApi(page)
-    await mockGenerationApi(page)
-    await page.goto(`/create/styles?generationId=${MOCK_GENERATION_ID}`)
-
-    await expect(page.getByText(/step 2/i)).toBeVisible({ timeout: 10000 })
-    await expect(page.getByText(/select your styles/i)).toBeVisible()
+    await expect(page.getByRole('radio', { name: 'Minimalist style' })).toBeChecked()
   })
 
-  test('shows description about pack contents', async ({ page }) => {
-    await mockSessionApi(page)
-    await mockGenerationApi(page)
-    await page.goto(`/create/styles?generationId=${MOCK_GENERATION_ID}`)
-
-    await expect(page.getByText(/tap to select 1-5 styles/i)).toBeVisible({ timeout: 10000 })
+  test('opens checkout directly for the chosen style and restores it on cancel', async ({ page }) => {
+    await page.route('**/api/stripe/checkout', route => {
+      expect(route.request().postDataJSON()).toEqual({
+        generationId: MOCK_GENERATION_ID,
+        previewId: 'preview-2',
+      })
+      return route.fulfill({ json: { url: stylesUrl + '&selected=preview-2&checkout=canceled' } })
+    })
+    await page.goto(stylesUrl)
+    await page.getByRole('radio', { name: 'Minimalist style' }).click()
+    await page.getByRole('button', { name: 'Buy 10 stickers · $9.99' }).click()
+    await expect(page.getByRole('status')).toContainText('Checkout canceled')
+    await expect(page.getByRole('radio', { name: 'Minimalist style' })).toBeChecked()
   })
 })

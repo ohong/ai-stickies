@@ -83,6 +83,7 @@ describe('GET /api/session', () => {
     expect(response.status).toBe(200)
     expect(json.success).toBe(true)
     expect(json.data).toEqual({
+      signedIn: false, resetsAt: null,
       sessionId: 'session-test-001',
       generationCount: 3,
       remainingGenerations: 7,
@@ -98,7 +99,7 @@ describe('GET /api/session', () => {
 
   it('includes history with style counts for completed generations', async () => {
     const session = makeSession({ generation_count: 2 })
-    const completedGen = makeGeneration({ id: 'gen-completed', status: 'completed' })
+    const completedGen = makeGeneration({ id: 'gen-completed', status: 'completed', sticker_packs: [{ready:true},{ready:true},{ready:true},{ready:false}] })
     const pendingGen = makeGeneration({
       id: 'gen-pending',
       status: 'pending',
@@ -121,19 +122,18 @@ describe('GET /api/session', () => {
       generationId: 'gen-completed',
       createdAt: '2026-01-01T10:00:00Z',
       status: 'completed',
-      styleCount: 3,
+      stage: 'packs', styleCount: 3,
     })
 
     // Pending generation should NOT have styleCount
     expect(json.data.history[1]).toEqual({
       generationId: 'gen-pending',
       createdAt: '2026-01-01T10:00:00Z',
-      status: 'pending',
+      status: 'pending', stage: 'previews', styleCount: 0,
     })
 
     // getStylePreviewCount should only be called for completed generations
-    expect(getStylePreviewCount).toHaveBeenCalledTimes(1)
-    expect(getStylePreviewCount).toHaveBeenCalledWith('gen-completed')
+    expect(getStylePreviewCount).not.toHaveBeenCalled()
   })
 
   // -----------------------------------------------------------------------
@@ -248,8 +248,8 @@ describe('GET /api/session', () => {
 
   it('fetches style counts independently for each completed generation', async () => {
     const session = makeSession({ generation_count: 3 })
-    const gen1 = makeGeneration({ id: 'gen-1', status: 'completed' })
-    const gen2 = makeGeneration({ id: 'gen-2', status: 'completed' })
+    const gen1 = makeGeneration({ id: 'gen-1', status: 'completed', sticker_packs: Array(5).fill({ready:true}) })
+    const gen2 = makeGeneration({ id: 'gen-2', status: 'completed', sticker_packs: Array(2).fill({ready:true}) })
     const gen3 = makeGeneration({ id: 'gen-3', status: 'failed' })
 
     vi.mocked(getOrCreateSession).mockResolvedValue(session as any)
@@ -264,9 +264,9 @@ describe('GET /api/session', () => {
     expect(json.data.history).toHaveLength(3)
     expect(json.data.history[0].styleCount).toBe(5)
     expect(json.data.history[1].styleCount).toBe(2)
-    expect(json.data.history[2].styleCount).toBeUndefined()
+    expect(json.data.history[2].styleCount).toBe(0)
 
-    expect(getStylePreviewCount).toHaveBeenCalledTimes(2)
+    expect(getStylePreviewCount).not.toHaveBeenCalled()
   })
 })
 

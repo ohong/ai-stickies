@@ -10,19 +10,13 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { lookup } from 'node:dns/promises'
+import { getImageProvider } from '../src/lib/ai/provider'
 
 const REQUIRED_ENV_VARS = [
   'NEXT_PUBLIC_SUPABASE_URL',
   'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
   'SUPABASE_SECRET_KEY',
   'NEXT_PUBLIC_APP_URL',
-  'RUNWAY_IMAGE_ROUTER_ID',
-  'RUNWAY_IMAGE_ROUTER_SLUG',
-]
-
-const IMAGE_PROVIDER_ENV_VARS = [
-  'RUNWAY_API_KEY',
-  'RUNWAYML_API_SECRET',
 ]
 
 const REQUIRED_TABLES = [
@@ -33,8 +27,8 @@ const REQUIRED_TABLES = [
   'style_previews',
   'sticker_packs',
   'stickers',
-  'credit_packs',
-  'purchases',
+  'generation_jobs',
+  'sticker_pack_orders',
 ]
 
 const REQUIRED_BUCKETS = [
@@ -44,7 +38,7 @@ const REQUIRED_BUCKETS = [
 
 async function main() {
   console.log('Verifying AI Stickies Setup...\n')
-  if (process.argv.includes('--payments')) REQUIRED_ENV_VARS.push('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET')
+  if (process.argv.includes('--payments')) REQUIRED_ENV_VARS.push('STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_STICKER_PACK_PRICE_ID')
   let failureCount = 0
 
   const fail = (message: string) => {
@@ -54,8 +48,13 @@ async function main() {
 
   // Check environment variables
   console.log('1. Checking environment variables...')
-  const missingVars = REQUIRED_ENV_VARS.filter(v => !process.env[v])
-  const hasImageProvider = IMAGE_PROVIDER_ENV_VARS.some(v => Boolean(process.env[v]))
+  const provider = getImageProvider()
+  const providerVars = provider === 'nano-banana-3'
+    ? ['GEMINI_API_KEY']
+    : ['RUNWAY_IMAGE_ROUTER_ID', 'RUNWAY_IMAGE_ROUTER_SLUG']
+  const missingVars = [...REQUIRED_ENV_VARS, ...providerVars].filter(v => !process.env[v])
+  if (provider === 'runway' && !process.env.RUNWAY_API_KEY && !process.env.RUNWAYML_API_SECRET)
+    missingVars.push('RUNWAY_API_KEY or RUNWAYML_API_SECRET')
 
   if (missingVars.length > 0) {
     fail('Missing environment variables:')
@@ -63,10 +62,6 @@ async function main() {
     console.log('')
   } else {
     console.log('All environment variables set\n')
-  }
-
-  if (!hasImageProvider) {
-    fail(`Missing image provider key. Set at least one of: ${IMAGE_PROVIDER_ENV_VARS.join(', ')}`)
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL

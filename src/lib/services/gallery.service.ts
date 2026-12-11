@@ -29,21 +29,26 @@ export async function getPublicPacks(options: {
   const offset = (page - 1) * limit
 
   // Get total count
-  const { count } = await supabase
+  const { count, error: countError } = await supabase
     .from('sticker_packs')
     .select('*', { count: 'exact', head: true })
     .eq('is_public', true)
+    .eq('ready', true)
+
+  if (countError || count === null) throw new Error('Failed to count public packs')
+  if (offset >= count) return { packs: [], total: count }
 
   // Get packs with their stickers
   const { data: packs, error } = await supabase
     .from('sticker_packs')
     .select('id, style_name, share_slug, view_count, created_at, stickers(storage_path, sequence_number)')
     .eq('is_public', true)
+    .eq('ready', true)
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1)
 
   if (error || !packs) {
-    return { packs: [], total: 0 }
+    throw new Error('Failed to load public packs')
   }
 
   const publicPacks: PublicPack[] = await Promise.all(packs.map(async (pack) => {
@@ -65,7 +70,7 @@ export async function getPublicPacks(options: {
     }
   }))
 
-  return { packs: publicPacks, total: count ?? 0 }
+  return { packs: publicPacks, total: count }
 }
 
 /**
@@ -78,6 +83,7 @@ export async function getFeaturedPacks(limit: number): Promise<PublicPack[]> {
     .from('sticker_packs')
     .select('id, style_name, share_slug, view_count, created_at, stickers(storage_path, sequence_number)')
     .eq('is_public', true)
+    .eq('ready', true)
     .eq('is_featured', true)
     .order('created_at', { ascending: false })
     .limit(limit)

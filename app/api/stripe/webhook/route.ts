@@ -1,143 +1,54 @@
-/**
- * POST /api/stripe/webhook
- * Handles Stripe webhook events (checkout.session.completed)
- */
-
-import { NextResponse } from 'next/server'
-import { getStripe } from '@/src/lib/stripe/client'
-import { stripeConfig } from '@/src/lib/config'
+import { after, NextResponse } from 'next/server'
+import Stripe from 'stripe'
+import { validate as isUuid } from 'uuid'
+import { runStickerJobs } from '@/src/lib/services/generation-jobs.service'
 import { createAdminClient } from '@/src/lib/supabase/admin'
-import { completePurchase } from '@/src/lib/services/credits.service'
-import type { Purchase } from '@/src/types/database'
-import type Stripe from 'stripe'
+import { PACK_PRICE_CENTS, PACK_CURRENCY } from '@/src/constants/pack-price'
 
 export const runtime = 'nodejs'
+export const maxDuration = 300
 
 export async function POST(request: Request) {
-  const body = await request.text()
   const signature = request.headers.get('stripe-signature')
-
   if (!signature) {
-    return NextResponse.json({ error: 'Missing stripe-signature header' }, { status: 400 })
+    return NextResponse.json({ error: 'Missing Stripe signature' }, { status: 400 })
+  }
+  const secret = process.env.STRIPE_WEBHOOK_SECRET
+  if (!secret) {
+    return NextResponse.json({ error: 'Stripe webhook is not configured' }, { status: 503 })
   }
 
-  let event
+  let event: Stripe.Event
   try {
-    event = getStripe().webhooks.constructEvent(body, signature, stripeConfig.webhookSecret)
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    console.error(`Webhook signature verification failed: ${message}`)
-    return NextResponse.json({ error: `Webhook Error: ${message}` }, { status: 400 })
+    event = Stripe.webhooks.constructEvent(await request.text(), signature, secret)
+  } catch {
+    return NextResponse.json({ error: 'Invalid Stripe signature' }, { status: 400 })
+  }
+  if (event.livemode !== (process.env.VERCEL_ENV === 'production')) {
+    return NextResponse.json({ error: 'Unexpected Stripe event mode' }, { status: 400 })
   }
 
-  try {
-    switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object
-        if (session.payment_status !== 'paid') {
-          return NextResponse.json({ received: true })
-        }
-        await completeCheckoutSessionPurchase(session)
-        break
+  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+    const session = event.data.object
+    if (session.metadata?.app === 'ai-stickies' && session.payment_status === 'paid') {
+      const orderId = session.metadata.order_id
+      if (!isUuid(orderId) || session.mode !== 'payment' ||
+          session.currency !== PACK_CURRENCY || session.amount_total !== PACK_PRICE_CENTS) {
+        console.error('Sticker pack payment does not match order', session.id)
+        return NextResponse.json({ error: 'Payment does not match sticker pack order' }, { status: 400 })
       }
-      case 'checkout.session.async_payment_succeeded': {
-        await completeCheckoutSessionPurchase(event.data.object)
-        break
+
+      const { data: generationId, error } = await createAdminClient().rpc('fulfill_sticker_pack_order', {
+        p_order: orderId,
+        p_checkout: session.id,
+      })
+      if (error) {
+        console.error('Sticker pack order fulfillment failed', error)
+        return NextResponse.json({ error: 'Order fulfillment failed' }, { status: 500 })
       }
-      case 'checkout.session.async_payment_failed': {
-        await markCheckoutSessionPurchaseFailed(event.data.object)
-        break
-      }
+      if (generationId) after(() => runStickerJobs(generationId))
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    console.error(`Webhook processing error: ${message}`)
-    return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 })
   }
 
   return NextResponse.json({ received: true })
-}
-
-async function completeCheckoutSessionPurchase(
-  session: Stripe.Checkout.Session
-): Promise<void> {
-  const purchase = await getOrCreatePurchaseForSession(session)
-
-  if (purchase.status === 'completed') {
-    return
-  }
-
-  await completePurchase(purchase.id)
-}
-
-async function markCheckoutSessionPurchaseFailed(
-  session: Stripe.Checkout.Session
-): Promise<void> {
-  const supabase = createAdminClient()
-  const { error } = await supabase
-    .from('purchases')
-    .update({ status: 'failed' })
-    .eq('stripe_session_id', session.id)
-    .eq('status', 'pending')
-
-  if (error) {
-    throw new Error(`Failed to mark purchase failed: ${error.message}`)
-  }
-}
-
-async function getOrCreatePurchaseForSession(
-  session: Stripe.Checkout.Session
-): Promise<Purchase> {
-  const supabase = createAdminClient()
-  const stripeSessionId = session.id
-
-  const { data: existingPurchase, error: fetchError } = await supabase
-    .from('purchases')
-    .select('*')
-    .eq('stripe_session_id', stripeSessionId)
-    .maybeSingle()
-
-  if (fetchError) {
-    throw new Error(`Failed to fetch purchase: ${fetchError.message}`)
-  }
-
-  if (existingPurchase) {
-    return existingPurchase as Purchase
-  }
-
-  const userId = session.metadata?.user_id
-  const creditPackId = session.metadata?.credit_pack_id
-
-  if (!userId || !creditPackId) {
-    throw new Error(`Purchase metadata missing for session ${stripeSessionId}`)
-  }
-
-  const { data: pack, error: packError } = await supabase
-    .from('credit_packs')
-    .select('*')
-    .eq('id', creditPackId)
-    .single()
-
-  if (packError || !pack) {
-    throw new Error(`Credit pack not found: ${packError?.message ?? creditPackId}`)
-  }
-
-  const { data: insertedPurchase, error: insertError } = await supabase
-    .from('purchases')
-    .insert({
-      user_id: userId,
-      stripe_session_id: stripeSessionId,
-      credit_pack_id: creditPackId,
-      credits_purchased: pack.credits,
-      amount_cents: session.amount_total ?? pack.price_cents,
-      status: 'pending',
-    })
-    .select('*')
-    .single()
-
-  if (insertError || !insertedPurchase) {
-    throw new Error(`Failed to create purchase: ${insertError?.message ?? 'Unknown error'}`)
-  }
-
-  return insertedPurchase as Purchase
 }

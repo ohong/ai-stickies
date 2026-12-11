@@ -18,17 +18,17 @@ export function ShareButtons({ packId, shareSlug: initialSlug, packName }: Share
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
-  const handlePublish = useCallback(async () => {
+  const handlePublish = useCallback(async (publish: boolean) => {
     setIsPublishing(true)
     setError(null)
 
     try {
-      const response = await fetch(`/api/packs/${packId}/share`, { method: 'POST' })
+      const response = await fetch(`/api/packs/${packId}/share`, { method: publish ? 'POST' : 'DELETE' })
       const data = await parseApiResponse<{ slug: string; shareUrl: string }>(
         response,
         'Failed to publish'
       )
-      setSlug(data.slug)
+      setSlug(publish ? data.slug : null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to publish')
     } finally {
@@ -55,12 +55,12 @@ export function ShareButtons({ packId, shareSlug: initialSlug, packName }: Share
         <Button
           variant="ghost"
           size="sm"
-          onClick={handlePublish}
+          onClick={() => handlePublish(true)}
           disabled={isPublishing}
           className="text-xs h-8"
         >
           <Share2 className="size-3 mr-1" />
-          {isPublishing ? 'Publishing...' : 'Share'}
+          {isPublishing ? 'Publishing...' : 'Publish pack'}
         </Button>
         {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
@@ -90,6 +90,8 @@ export function ShareButtons({ packId, shareSlug: initialSlug, packName }: Share
           </>
         )}
       </Button>
+      <Button variant="ghost" size="sm" disabled={isPublishing} onClick={() => handlePublish(false)}>Unpublish</Button>
+      {error && <p role="alert">{error}</p>}
       <a
         href={getTwitterShareUrl(url, text)}
         target="_blank"

@@ -9,7 +9,7 @@ const mockStickerImages = [
 ]
 
 const mockStickers = (packIndex: number) =>
-  Array.from({ length: 8 }, (_, i) => ({
+  Array.from({ length: 10 }, (_, i) => ({
     id: `sticker-${packIndex}-${i + 1}`,
     sequenceNumber: i + 1,
     imageUrl: mockStickerImages[i % mockStickerImages.length],
@@ -24,14 +24,18 @@ const mockResultsData = {
     {
       id: 'pack-1',
       styleName: 'Chibi',
-      stickersCompleted: 8,
+      ready: true,
+      shareSlug: null,
+      stickersCompleted: 10,
       stickers: mockStickers(1),
       zipUrl: 'https://test.supabase.co/storage/v1/object/public/stickers/packs/chibi.zip',
     },
     {
       id: 'pack-2',
       styleName: 'Minimalist',
-      stickersCompleted: 8,
+      ready: true,
+      shareSlug: null,
+      stickersCompleted: 10,
       stickers: mockStickers(2),
       zipUrl: 'https://test.supabase.co/storage/v1/object/public/stickers/packs/minimalist.zip',
     },
@@ -117,12 +121,12 @@ test.describe('Download Flow - Results Page', () => {
     await expect(page.getByText('Minimalist').first()).toBeVisible()
 
     // Should show pack summary
-    await expect(page.getByText(/2 packs? with 16 stickers/i)).toBeVisible()
+    await expect(page.getByText(/2 packs? with 20 stickers/i)).toBeVisible()
   })
 
   test('each pack shows sticker count', async ({ page }) => {
-    // Each pack card shows "8 stickers"
-    const stickerCounts = page.getByText('8 stickers')
+    // Each pack card shows "10 stickers"
+    const stickerCounts = page.getByText('10 stickers')
     await expect(stickerCounts).toHaveCount(2)
   })
 
@@ -157,8 +161,8 @@ test.describe('Download Flow - Results Page', () => {
     const downloadBtn = dialog.getByRole('button', { name: /download sticker/i })
     await expect(downloadBtn).toBeVisible()
 
-    // Shows position indicator like "#1 of 8"
-    await expect(dialog.getByText(/#1 of 8/i)).toBeVisible()
+    // Shows position indicator like "#1 of 10"
+    await expect(dialog.getByText(/#1 of 10/i)).toBeVisible()
   })
 
   test('modal navigation works correctly', async ({ page }) => {
@@ -178,7 +182,7 @@ test.describe('Download Flow - Results Page', () => {
     await nextBtn.click()
 
     // Should now show second sticker
-    await expect(dialog.getByText(/#2 of 8/i)).toBeVisible()
+    await expect(dialog.getByText(/#2 of 10/i)).toBeVisible()
 
     // Previous should now be enabled
     await expect(prevBtn).toBeEnabled()
@@ -229,7 +233,7 @@ test.describe('Download Flow - Results Page', () => {
       })
     })
 
-    await page.getByRole('button', { name: /^share$/i }).first().click()
+    await page.getByRole('button', { name: /^publish pack$/i }).first().click()
 
     await expect(page.getByRole('button', { name: /copy link/i })).toBeVisible()
     await expect(page.getByRole('link', { name: 'X' })).toHaveAttribute('href', /shared-chibi/)
@@ -242,6 +246,25 @@ test.describe('Download Flow - Results Page', () => {
     await expect.poll(() =>
       page.evaluate(() => (window as unknown as { __copiedText?: string }).__copiedText)
     ).toContain('/packs/shared-chibi')
+  })
+
+  test('exports the eight selected stickers from the chosen pack', async ({page}) => {
+    let exported: string[] = []
+    await page.route('**/api/packs/pack-2/export', async route => {
+      exported = route.request().postDataJSON().stickerIds
+      await route.fulfill({contentType:'application/zip',body:Buffer.from('fixture')})
+    })
+    await page.getByRole('button',{name:/LINE Marketplace/i}).first().click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('combobox').selectOption('pack-2')
+    const choices = dialog.getByRole('checkbox')
+    await choices.nth(0).uncheck()
+    await expect(dialog.getByRole('button',{name:'Download Marketplace ZIP'})).toBeDisabled()
+    await choices.nth(9).check()
+    const downloaded = page.waitForEvent('download')
+    await dialog.getByRole('button',{name:'Download Marketplace ZIP'}).click()
+    await downloaded
+    expect(exported).toEqual([2,3,4,5,6,7,8,10].map(i => 'sticker-2-'+i))
   })
 
   test('confetti animation container appears on results page', async ({ page }) => {
@@ -282,7 +305,7 @@ test.describe('Download Flow - Error State', () => {
     await expect(backBtn).toBeVisible()
   })
 
-  test('failed generation explains refund and links back to retry styles', async ({ page }) => {
+  test('failed legacy generation links back to style previews', async ({ page }) => {
     await mockSessionApi(page)
 
     await page.route(`**/api/generations/${MOCK_GENERATION_ID}/results`, (route) => {
@@ -302,7 +325,7 @@ test.describe('Download Flow - Error State', () => {
     await page.goto(`/create/results?generationId=${MOCK_GENERATION_ID}`)
 
     await expect(page.getByRole('heading', { name: /sticker pack generation failed/i })).toBeVisible()
-    await expect(page.getByText(/no credits were kept/i)).toBeVisible()
+    await expect(page.getByText(/we couldn.t finish this pack/i)).toBeVisible()
 
     await page.getByRole('button', { name: /try again/i }).click()
     await expect(page).toHaveURL(`/create/styles?generationId=${MOCK_GENERATION_ID}`)

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
+import { validate as isUuid } from 'uuid'
 import { requireAuth, migrateAnonymousSession } from '@/src/lib/services/auth.service'
-import { getSessionIdFromCookie, setSessionCookie } from '@/src/lib/services/session.service'
+import { readSessionCookie, setSessionCookie } from '@/src/lib/services/session.service'
 
 export async function POST() {
   try {
@@ -8,8 +9,8 @@ export async function POST() {
     const user = await requireAuth()
 
     // Get the anonymous session ID from the cookie
-    const sessionId = await getSessionIdFromCookie()
-    if (!sessionId) {
+    const sessionId = await readSessionCookie()
+    if (!sessionId || !isUuid(sessionId)) {
       return NextResponse.json({ success: true, migrated: false })
     }
 

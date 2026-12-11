@@ -18,11 +18,13 @@ export async function cleanupExpiredSessions(): Promise<CleanupResult> {
   cutoffDate.setDate(cutoffDate.getDate() - sessionConfig.sessionTtlDays)
 
   try {
-    const { data: candidates, error: candidateError } = await supabase
-      .from('sessions')
-      .select('id')
-      .lt('last_active_at', cutoffDate.toISOString())
-      .is('user_id', null)
+    const { data: abandoned } = await supabase.rpc('claim_abandoned_uploads').throwOnError()
+    const paths = (abandoned as { storage_path: string }[]).map(row => row.storage_path)
+    if (paths.length) {
+      await removeStoragePaths(storageConfig.uploadBucket, paths)
+      await supabase.from('pending_uploads').delete().in('storage_path', paths).throwOnError()
+    }
+    const { data: candidates, error: candidateError } = await supabase.rpc('claim_expired_sessions', { p_cutoff: cutoffDate.toISOString() })
 
     if (candidateError) {
       return {
@@ -31,7 +33,7 @@ export async function cleanupExpiredSessions(): Promise<CleanupResult> {
       }
     }
 
-    const candidateIds = (candidates ?? []).map((session) => session.id)
+    const candidateIds: string[] = candidates ?? []
     if (candidateIds.length === 0) {
       return {
         deletedCount: 0,
@@ -39,20 +41,12 @@ export async function cleanupExpiredSessions(): Promise<CleanupResult> {
       }
     }
 
-    const safeSessionIds = await filterSessionsWithoutPublicPacks(candidateIds)
-    if (safeSessionIds.length === 0) {
-      return {
-        deletedCount: 0,
-        error: null,
-      }
-    }
-
-    await removeStorageForSessions(safeSessionIds)
+    await removeStorageForSessions(candidateIds)
 
     const { error } = await supabase
       .from('sessions')
       .delete()
-      .in('id', safeSessionIds)
+      .in('id', candidateIds)
 
     if (error) {
       return {
@@ -62,7 +56,7 @@ export async function cleanupExpiredSessions(): Promise<CleanupResult> {
     }
 
     return {
-      deletedCount: safeSessionIds.length,
+      deletedCount: candidateIds.length,
       error: null,
     }
   } catch (err) {
@@ -116,97 +110,24 @@ export async function getSessionStats(): Promise<{
   }
 }
 
-async function filterSessionsWithoutPublicPacks(sessionIds: string[]): Promise<string[]> {
-  const supabase = createAdminClient()
-  const { data: publicGenerations, error } = await supabase
-    .from('generations')
-    .select('session_id, sticker_packs!inner(id)')
-    .in('session_id', sessionIds)
-    .eq('sticker_packs.is_public', true)
-
-  if (error) {
-    throw new Error(`Failed to inspect public packs: ${error.message}`)
-  }
-
-  const protectedSessionIds = new Set(
-    (publicGenerations ?? []).map((generation) => generation.session_id)
-  )
-
-  return sessionIds.filter((sessionId) => !protectedSessionIds.has(sessionId))
-}
-
 async function removeStorageForSessions(sessionIds: string[]): Promise<void> {
   const supabase = createAdminClient()
 
-  const { data: uploads, error: uploadsError } = await supabase
-    .from('uploads')
-    .select('storage_path')
-    .in('session_id', sessionIds)
-
-  if (uploadsError) {
-    throw new Error(`Failed to fetch upload artifacts: ${uploadsError.message}`)
-  }
-
-  const { data: generations, error: generationsError } = await supabase
-    .from('generations')
-    .select('id')
-    .in('session_id', sessionIds)
-
-  if (generationsError) {
-    throw new Error(`Failed to fetch generation artifacts: ${generationsError.message}`)
-  }
-
-  const generationIds = (generations ?? []).map((generation) => generation.id)
-  const uploadPaths = (uploads ?? []).map((upload) => upload.storage_path)
-  const stickerPaths = new Set<string>()
-
-  if (generationIds.length > 0) {
-    const { data: previews, error: previewsError } = await supabase
-      .from('style_previews')
-      .select('preview_storage_path')
-      .in('generation_id', generationIds)
-
-    if (previewsError) {
-      throw new Error(`Failed to fetch preview artifacts: ${previewsError.message}`)
-    }
-
-    for (const preview of previews ?? []) {
-      stickerPaths.add(preview.preview_storage_path)
-    }
-
-    const { data: packs, error: packsError } = await supabase
-      .from('sticker_packs')
-      .select('id, zip_storage_path, marketplace_zip_path')
-      .in('generation_id', generationIds)
-
-    if (packsError) {
-      throw new Error(`Failed to fetch pack artifacts: ${packsError.message}`)
-    }
-
-    const packIds = (packs ?? []).map((pack) => pack.id)
-    for (const pack of packs ?? []) {
-      if (pack.zip_storage_path) stickerPaths.add(pack.zip_storage_path)
-      if (pack.marketplace_zip_path) stickerPaths.add(pack.marketplace_zip_path)
-    }
-
-    if (packIds.length > 0) {
-      const { data: stickers, error: stickersError } = await supabase
-        .from('stickers')
-        .select('storage_path')
-        .in('pack_id', packIds)
-
-      if (stickersError) {
-        throw new Error(`Failed to fetch sticker artifacts: ${stickersError.message}`)
+  for (const bucket of [storageConfig.uploadBucket, storageConfig.stickerBucket]) {
+    let previousFirstPath: string | undefined
+    while (true) {
+      const { data } = await supabase
+        .rpc('claimed_session_objects', { p_sessions: sessionIds, p_bucket: bucket })
+        .throwOnError()
+      const paths = (data as { path: string }[]).map(row => row.path)
+      if (!paths.length) break
+      if (paths[0] === previousFirstPath) {
+        throw new Error(`Storage cleanup made no progress in ${bucket}`)
       }
-
-      for (const sticker of stickers ?? []) {
-        stickerPaths.add(sticker.storage_path)
-      }
+      previousFirstPath = paths[0]
+      await removeStoragePaths(bucket, paths)
     }
   }
-
-  await removeStoragePaths(storageConfig.uploadBucket, uploadPaths)
-  await removeStoragePaths(storageConfig.stickerBucket, [...stickerPaths])
 }
 
 async function removeStoragePaths(bucket: string, paths: string[]): Promise<void> {

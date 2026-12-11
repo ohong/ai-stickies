@@ -10,7 +10,6 @@ import { ImagePreview } from '@/app/components/create/image-preview'
 import { StyleInput } from '@/app/components/create/style-input'
 import { ContextInput } from '@/app/components/create/context-input'
 import { LanguageSelect } from '@/app/components/create/language-select'
-import { SessionCounter } from '@/app/components/create/session-counter'
 import { GenerationProgress } from '@/src/components/styles/generation-progress'
 import { useUpload } from '@/src/hooks/use-upload'
 import { useSession } from '@/src/hooks/use-session'
@@ -21,6 +20,7 @@ import type { Language } from '@/src/types'
 export default function CreatePage() {
   const router = useRouter()
   const [styleDescription, setStyleDescription] = useState('')
+  const [captions, setCaptions] = useState(['', '', ''])
   const [personalContext, setPersonalContext] = useState('')
   const [language, setLanguage] = useState<Language>(() => {
     if (typeof navigator === 'undefined') return DEFAULT_LANGUAGE
@@ -28,7 +28,7 @@ export default function CreatePage() {
   })
 
   const {
-    maxGenerations,
+    resetsAt,
     isLoading: sessionLoading,
     error: sessionError,
     canGenerate,
@@ -69,7 +69,7 @@ export default function CreatePage() {
 
     const result = await generatePreviews(uploadedImage.id, {
       styleDescription,
-      personalContext,
+      personalContext, captions: captions.map(c => c.trim()),
       language,
     })
 
@@ -115,7 +115,6 @@ export default function CreatePage() {
               </div>
               <span className="font-bold text-foreground">AI Stickies</span>
             </Link>
-            <SessionCounter />
           </div>
         </div>
       </header>
@@ -128,7 +127,7 @@ export default function CreatePage() {
             Create Your Sticker Pack
           </h1>
           <p className="mt-1 sm:mt-2 text-sm sm:text-base text-muted-foreground text-pretty">
-            Upload a photo and get five sticker styles to choose from.
+            Upload a photo and preview five sticker styles for free.
           </p>
         </div>
 
@@ -177,7 +176,7 @@ export default function CreatePage() {
             )}
             {!canGenerate && !sessionLoading && !sessionError && (
               <p className="mt-3 text-sm text-amber-700 bg-amber-50 rounded-lg p-3 text-center">
-                You&apos;ve used all your free generations. Check back later.
+                You&apos;ve reached today&apos;s preview limit. Check back {resetsAt ? new Date(resetsAt).toLocaleString() : 'later'}.
               </p>
             )}
           </section>
@@ -206,6 +205,13 @@ export default function CreatePage() {
                   onChange={setPersonalContext}
                   disabled={isGenerating}
                 />
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">Three things you say</legend>
+                  {captions.map((value, i) => <input key={i} aria-label={`Sticker caption ${i+1}`}
+                    className="block w-full rounded-md border px-3 py-2" value={value} maxLength={40}
+                    placeholder={['Parking now', 'One more episode', 'On my way'][i]}
+                    onChange={event => setCaptions(captions.map((old,j) => i === j ? event.target.value : old))} />)}
+                </fieldset>
                 <LanguageSelect
                   value={language}
                   onChange={setLanguage}
@@ -236,12 +242,9 @@ export default function CreatePage() {
                 disabled={isGenerateDisabled}
                 className="w-full sm:w-auto min-w-[280px] h-13 text-base font-semibold"
               >
-                Make my stickers
+                Preview my stickers
                 <ArrowRight className="size-5 ml-1" />
               </Button>
-              <p className="mt-3 text-center text-xs text-muted-foreground">
-                Uses 1 of your {maxGenerations} free generations
-              </p>
             </div>
           )}
         </div>

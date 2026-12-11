@@ -40,8 +40,8 @@ function optionalEnvNumber(name: string, defaultValue: number): number {
 export function getAppUrl(): string {
   const fallback = process.env.NODE_ENV === 'development'
     ? 'http://localhost:3000'
-    : 'https://ai-stickies.app'
-  return optionalEnv('NEXT_PUBLIC_APP_URL', fallback).replace(/\/$/, '')
+    : 'https://aistickies.com'
+  return (process.env.NEXT_PUBLIC_APP_URL || fallback).replace(/\/$/, '')
 }
 
 export const appConfig = {
@@ -95,6 +95,15 @@ export const stripeConfig = {
   webhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
 }
 
+export function isStripeCheckoutConfigured(): boolean {
+  const { STRIPE_SECRET_KEY = '', STRIPE_WEBHOOK_SECRET = '', STRIPE_STICKER_PACK_PRICE_ID = '', VERCEL_ENV } = process.env
+  const mode = STRIPE_SECRET_KEY.match(/^(?:sk|rk)_(live|test)_[a-zA-Z0-9_]+$/)?.[1]
+    ?? (STRIPE_SECRET_KEY.startsWith('rkcs_test_') ? 'test' : undefined)
+  return Boolean(mode && /^whsec_[a-zA-Z0-9_]+$/.test(STRIPE_WEBHOOK_SECRET) &&
+    /^price_[a-zA-Z0-9]+$/.test(STRIPE_STICKER_PACK_PRICE_ID) &&
+    mode === (VERCEL_ENV === 'production' ? 'live' : 'test'))
+}
+
 // Feature flags
 export const featureFlags = {
   enableMarketplaceExport: process.env.ENABLE_MARKETPLACE_EXPORT === 'true',
@@ -110,7 +119,7 @@ export function validateConfig(): void {
   }
 
   // Warn about missing AI keys
-  if (!aiConfig.runwayApiKey) {
+  if (process.env.IMAGE_PROVIDER === 'nano-banana-3' ? !process.env.GEMINI_API_KEY : !aiConfig.runwayApiKey) {
     console.warn('Warning: No AI provider API keys configured')
   }
 }

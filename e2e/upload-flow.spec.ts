@@ -104,15 +104,6 @@ test.describe('Upload Flow', () => {
     await expect(dropzone).toBeVisible()
   })
 
-  test('upload page shows session counter (X/10 remaining)', async ({ page }) => {
-    await mockSessionApi(page, { remainingGenerations: 8, maxGenerations: 10 })
-    await page.goto('/create')
-
-    // SessionCounter renders "N/M remaining"
-    const counter = page.getByText(/\d+\/\d+\s*remaining/i)
-    await expect(counter).toBeVisible()
-  })
-
   test('upload page shows optional language selector after a photo exists', async ({ page }) => {
     await mockSessionApi(page, {
       latestUpload: {
@@ -197,7 +188,7 @@ test.describe('Upload Flow', () => {
     await mockSessionApi(page)
     await page.goto('/create')
 
-    await expect(page.getByRole('button', { name: /make my stickers/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /preview my stickers/i })).toHaveCount(0)
   })
 
   test('generate button is disabled when session is loading', async ({ page }) => {
@@ -225,7 +216,7 @@ test.describe('Upload Flow', () => {
     await page.goto('/create')
 
     // While no upload exists, the action stays out of the way.
-    await expect(page.getByRole('button', { name: /make my stickers/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /preview my stickers/i })).toHaveCount(0)
   })
 
   test('mobile upload restore shows CTA above the fold', async ({ page, isMobile }) => {
@@ -241,7 +232,7 @@ test.describe('Upload Flow', () => {
 
     await page.goto('/create')
 
-    const cta = page.getByRole('button', { name: /make my stickers/i })
+    const cta = page.getByRole('button', { name: /preview my stickers/i })
     await expect(cta).toBeVisible()
     const box = await cta.boundingBox()
     expect(box?.y ?? 9999).toBeLessThan(844)

@@ -1,3 +1,4 @@
+import { loadPackFiles, packArchive, zipResponse } from '@/src/lib/services/export/archive.service'
 /**
  * Platform-specific Export API
  * GET /api/packs/{packId}/export/{platform}
@@ -6,8 +7,6 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient } from '@/src/lib/supabase/admin'
-import { storageConfig } from '@/src/lib/config'
 import { PLATFORMS, type Platform } from '@/src/constants/platform-specs'
 import { exportForPlatform } from '@/src/lib/services/export'
 import {
@@ -38,7 +37,7 @@ export async function GET(
 
     const platform = platformParam as Platform
 
-    const supabase = createAdminClient()
+
 
     const { pack } = await requirePackAccess<PackWithRelations>(
       packId,
@@ -49,43 +48,8 @@ export async function GET(
       `
     )
 
-    const stickers = pack.stickers
-    if (!stickers || stickers.length === 0) {
-      return NextResponse.json({ error: 'No stickers found in pack' }, { status: 400 })
-    }
-
-    // Sort by sequence number
-    const sortedStickers = stickers.sort(
-      (a, b) => a.sequence_number - b.sequence_number
-    )
-
-    // Download sticker images from storage
-    const stickerData = await Promise.all(
-      sortedStickers.map(async (sticker) => {
-        const { data, error } = await supabase.storage
-          .from(storageConfig.stickerBucket)
-          .download(sticker.storage_path)
-
-        if (error || !data) {
-          console.warn(`Skipping missing sticker: ${sticker.storage_path}`)
-          return null
-        }
-
-        return {
-          buffer: Buffer.from(await data.arrayBuffer()),
-          sequenceNumber: sticker.sequence_number,
-          emotion: sticker.emotion ?? undefined,
-        }
-      })
-    )
-
-    const validStickers = stickerData.filter(
-      (s): s is NonNullable<typeof s> => s !== null
-    )
-
-    if (validStickers.length === 0) {
-      return NextResponse.json({ error: 'No sticker files available' }, { status: 400 })
-    }
+    if (platform === 'line') return zipResponse(await packArchive(pack, true), pack.style_name + '-line.zip')
+    const validStickers = await loadPackFiles(pack)
 
     // Process and create ZIP
     const zipBuffer = await exportForPlatform(platform, validStickers, pack.style_name)
@@ -93,13 +57,7 @@ export async function GET(
     // Return as download
     const filename = `${pack.style_name.replace(/\s+/g, '-').toLowerCase()}-${platform}-stickers.zip`
 
-    return new NextResponse(new Uint8Array(zipBuffer), {
-      headers: {
-        'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${filename}"`,
-        'Content-Length': String(zipBuffer.length),
-      },
-    })
+    return zipResponse(zipBuffer,filename)
   } catch (error) {
     console.error('Platform export error:', error)
     if (error instanceof AuthorizationError) {

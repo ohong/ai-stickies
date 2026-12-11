@@ -3,7 +3,7 @@
  * Fetch generated sticker packs for a generation
  */
 
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/src/lib/supabase/admin'
 import { getSignedUrl } from '@/src/lib/utils/storage'
 import { storageConfig } from '@/src/lib/config'
@@ -12,8 +12,12 @@ import {
   AuthorizationError,
   requireGenerationAccess,
 } from '@/src/lib/services/authorization.service'
-import { reconcileStalePackGeneration } from '@/src/lib/services/pack.service'
+import { runStickerJobs } from '@/src/lib/services/generation-jobs.service'
+import { getPackOrders } from '@/src/lib/services/pack-orders.service'
 import type { Generation } from '@/src/types/database'
+import type { PackOrderStatus } from '@/src/types/pack-order'
+
+export const maxDuration = 300
 
 interface StickerResponse {
   id: string
@@ -25,6 +29,9 @@ interface StickerResponse {
 }
 
 interface PackResponse {
+  ready: boolean
+  repairStatus: string | null
+  shareSlug: string | null
   id: string
   styleName: string
   stickersCompleted: number
@@ -34,6 +41,9 @@ interface PackResponse {
 
 interface ResultsResponse {
   status: string
+  orders: PackOrderStatus[]
+  expectedPacks?: number
+  repairPending?: boolean
   packs: PackResponse[]
   remainingGenerations: number
   errors: string[]
@@ -55,6 +65,7 @@ export async function GET(
 
     const access = await requireGenerationAccess<Generation>(generationId)
     const generation = access.generation
+    const orders = generation.user_id ? await getPackOrders(generationId, generation.user_id) : []
     const session = await getSession(generation.session_id)
     if (!session) {
       return NextResponse.json(
@@ -63,16 +74,18 @@ export async function GET(
       )
     }
 
-    const wasStale = await reconcileStalePackGeneration(generation)
-    if (wasStale) {
-      generation.status = 'failed'
-    }
-
+    const {data: jobs} = await supabase.from('generation_jobs').select('id,preview_id,repair_pack_id,status')
+      .eq('generation_id',generationId).throwOnError()
+    const repairs = jobs.filter(job => job.repair_pack_id)
+    const activePackIds = new Set(jobs.filter(job => job.preview_id && !job.repair_pack_id && ['queued','running'].includes(job.status)).map(job => job.id))
+    const repairPending = repairs.some(r => ['queued','running'].includes(r.status))
+    if (generation.status === 'processing' || repairPending) after(() => runStickerJobs(generationId))
     // Get all sticker packs for this generation
-    const { data: packs, error: packsError } = await supabase
+    const { data: packRows, error: packsError } = await supabase
       .from('sticker_packs')
       .select('*')
       .eq('generation_id', generationId)
+      .in('ready', generation.status === 'processing' ? [true, false] : [true])
       .order('created_at', { ascending: true })
 
     if (packsError) {
@@ -83,13 +96,16 @@ export async function GET(
       )
     }
 
-    if (!packs || packs.length === 0) {
-      if (generation.status === 'processing' || generation.status === 'pending' || generation.status === 'failed') {
+    const packs = (packRows ?? []).filter(pack => pack.ready || activePackIds.has(pack.id))
+    const expectedPacks = packs.filter(pack => pack.ready).length + activePackIds.size
+    if (packs.length === 0) {
+      if (orders.length || generation.status === 'processing' || generation.status === 'pending' || generation.status === 'failed') {
         return NextResponse.json({
           status: generation.status,
-          packs: [],
+          orders,
+          packs: [], expectedPacks,
           remainingGenerations: session.max_generations - session.generation_count,
-          errors: generation.status === 'failed' ? ['Pack generation failed'] : [],
+          errors: generation.status === 'failed' && !orders.length ? ['Pack generation failed'] : [],
           totalStickersPerPack: 10,
         })
       }
@@ -130,6 +146,9 @@ export async function GET(
       return {
         id: pack.id,
         styleName: pack.style_name,
+        ready: pack.ready,
+        repairStatus: repairs.find(r => r.repair_pack_id === pack.id)?.status ?? null,
+        shareSlug: pack.is_public ? pack.share_slug : null,
         stickersCompleted: packStickers.length,
         stickers: await Promise.all(packStickers.map(async (sticker) => ({
           id: sticker.id,
@@ -140,6 +159,7 @@ export async function GET(
             sticker.storage_path,
             60 * 60
           ),
+          editable: pack.ready && Boolean(sticker.artwork_path),
           emotion: sticker.emotion,
           hasText: sticker.has_text,
           textContent: sticker.text_content,
@@ -154,9 +174,11 @@ export async function GET(
 
     return NextResponse.json({
       status: generation.status,
-      packs: packResponses,
+      orders,
+      packs: packResponses, expectedPacks,
+      repairPending,
       remainingGenerations,
-      errors: [],
+      errors: !orders.length && generation.pack_credits_refunded ? ['Some sticker packs could not be completed.'] : [],
       totalStickersPerPack: 10,
     })
   } catch (error) {

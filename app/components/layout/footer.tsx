@@ -26,19 +26,19 @@ export function Footer() {
           </div>
 
           <div className="flex items-center gap-6 md:gap-8 text-xs md:text-sm text-muted-foreground">
-            <Link href="#" className="hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4">
+            <Link href="/terms" className="hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4">
               Terms
             </Link>
-            <Link href="#" className="hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4">
+            <Link href="/privacy" className="hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4">
               Privacy
             </Link>
-            <Link href="#" className="hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4">
+            <Link href="https://github.com/ohong/ai-stickies/issues" className="hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4">
               Contact
             </Link>
           </div>
 
           <p className="text-xs md:text-sm text-muted-foreground">
-            {new Date().getFullYear()} AI Stickies · Powered by Runway
+            {new Date().getFullYear()} AI Stickies
           </p>
         </div>
       </PageContainer>

@@ -42,12 +42,12 @@ export default async function GalleryPage({ searchParams }: GalleryPageProps) {
 
         {packs.length === 0 ? (
           <div className="text-center py-16">
-            <p className="text-muted-foreground mb-4">No public packs yet. Be the first to share one!</p>
+            <p className="text-muted-foreground mb-4">{total > 0 ? 'There are no packs on this page.' : 'No public packs yet. Be the first to share one!'}</p>
             <Link
-              href="/create"
+              href={total > 0 ? '/gallery' : '/create'}
               className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-6 py-2.5 rounded-full text-sm inline-block transition-transform active:scale-95"
             >
-              Create Stickers
+              {total > 0 ? 'Back to gallery' : 'Create Stickers'}
             </Link>
           </div>
         ) : (

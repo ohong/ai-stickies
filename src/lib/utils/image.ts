@@ -189,7 +189,7 @@ export async function detectBackgroundColor(
     const cornerColors: Array<{ r: number; g: number; b: number }> = []
 
     for (const corner of corners) {
-      const { data } = await sharp(buffer)
+      const { data, info } = await sharp(buffer).toColourspace('srgb')
         .extract({ left: corner.left, top: corner.top, width: cornerSize, height: cornerSize })
         .raw()
         .toBuffer({ resolveWithObject: true })
@@ -197,7 +197,7 @@ export async function detectBackgroundColor(
       // Average the corner colors
       let r = 0, g = 0, b = 0
       const pixelCount = cornerSize * cornerSize
-      for (let i = 0; i < data.length; i += 3) {
+      for (let i = 0; i < data.length; i += info.channels) {
         r += data[i]
         g += data[i + 1]
         b += data[i + 2]

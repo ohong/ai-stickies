@@ -31,7 +31,7 @@ export function useAuth() {
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (_event, session) => {
         const user = session?.user ?? null
 
         setState({
@@ -40,10 +40,6 @@ export function useAuth() {
           isAuthenticated: !!user,
         })
 
-        // On sign-in, migrate anonymous session data to the user account
-        if (event === 'SIGNED_IN' && user) {
-          await migrateSession(user.id)
-        }
       }
     )
 
@@ -53,32 +49,14 @@ export function useAuth() {
   }, [])
 
   const signOut = useCallback(async () => {
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    const response = await fetch('/api/auth/logout', { method: 'POST' })
+    if (!response.ok) throw new Error('Could not sign out. Please try again.')
+    window.location.assign('/')
     setState({ user: null, isLoading: false, isAuthenticated: false })
   }, [])
 
   return {
     ...state,
     signOut,
-  }
-}
-
-/**
- * Call the server to migrate the anonymous cookie-based session
- * to the newly authenticated user.
- */
-async function migrateSession(userId: string): Promise<void> {
-  // Read the session cookie value — it's httpOnly so we can't read it directly.
-  // Instead, call the migration API endpoint which reads the cookie server-side.
-  try {
-    await fetch('/api/auth/migrate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId }),
-    })
-  } catch {
-    // Migration is best-effort — don't block the auth flow
-    console.error('Session migration failed')
   }
 }

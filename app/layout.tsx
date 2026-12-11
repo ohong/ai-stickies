@@ -48,7 +48,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     images: [
       {
-        url: "/og-image.png",
+        url: "/opengraph-image",
         width: 1200,
         height: 630,
         alt: "AI Stickies - Create Personalized LINE Stickers",
@@ -60,7 +60,7 @@ export const metadata: Metadata = {
     title: `${SITE_NAME} - Make Your Own LINE Stickers`,
     description:
       "Turn your selfie into a pack of 10 cute, personalized LINE stickers in minutes.",
-    images: ["/og-image.png"],
+    images: ["/opengraph-image"],
   },
   icons: {
     icon: "/icon.svg",

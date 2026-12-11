@@ -60,3 +60,9 @@ ai-stickies-demo/
 AI Stickies DEMO.mp4
 demo.gif
 heatmap-last-year.png
+
+# Local Supabase CLI state
+supabase/.branches/
+supabase/.temp/
+
+/test-results/

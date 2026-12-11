@@ -1,5 +1,7 @@
 import sharp from 'sharp'
 import { aiConfig } from '../config'
+import { ImagePollPending } from './image-poll-pending'
+import { ImageRequiresSupport } from './image-requires-support'
 
 const API_BASE = 'https://api.dev.runwayml.com/v1'
 export const MAX_IMAGE_CREDITS = 2
@@ -10,6 +12,12 @@ interface Routing {
   model: string
   estimatedCost: { credits: number }
   resolvedSettings: { priceCeiling: number | null }
+}
+
+class RunwayRequestError extends Error {
+  constructor(public status?: number) {
+    super(`Runway request failed (${status ?? 'network unavailable'})`)
+  }
 }
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
@@ -38,9 +46,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
       await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)))
   }
   if (!response?.ok) {
-    throw new Error(
-      `Runway request failed (${response?.status ?? 'network unavailable'})`,
-    )
+    throw new RunwayRequestError(response?.status)
   }
   return response.json() as Promise<T>
 }
@@ -135,7 +141,7 @@ function assertRouting(routing: Routing): void {
   }
 }
 
-class RunwayTaskError extends Error {
+export class RunwayTaskError extends Error {
   constructor(public failureCode: string) {
     super(`Runway image generation failed (${failureCode})`)
   }
@@ -146,7 +152,8 @@ export async function generateRunwayImage(options: RunwayImageInput) {
   // in total. Network errors, timeouts, moderation, and downstream errors never do.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const result = await submitImage(options)
+      const taskId = await submitRunwayTask(options)
+      const result = await pollRunwayTask(taskId)
       return { ...result, costCredits: result.costCredits * (attempt + 1) }
     } catch (error) {
       if (
@@ -161,7 +168,7 @@ export async function generateRunwayImage(options: RunwayImageInput) {
   throw new Error('Runway image generation failed')
 }
 
-async function submitImage(options: RunwayImageInput) {
+export async function submitRunwayTask(options: RunwayImageInput) {
   await verifyImageRouter()
   // Submit exactly once. A timeout is ambiguous: retrying could buy a second image.
   const task = await request<{ id: string; routing: Routing }>(
@@ -177,6 +184,10 @@ async function submitImage(options: RunwayImageInput) {
     model: task.routing.model,
     credits: task.routing.estimatedCost.credits,
   })
+  return task.id
+}
+
+export async function pollRunwayTask(taskId: string) {
   const deadline = Date.now() + TASK_TIMEOUT_MS
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -184,21 +195,27 @@ async function submitImage(options: RunwayImageInput) {
       status: string
       output?: string[]
       failureCode?: string
-    }>(`/tasks/${encodeURIComponent(task.id)}`)
-    if (result.status === 'SUCCEEDED' && result.output?.[0]) {
+    }>(`/tasks/${encodeURIComponent(taskId)}`).catch((cause) => {
+      if (cause instanceof RunwayRequestError && [400, 401, 403, 404, 410, 422].includes(cause.status ?? 0))
+        throw new ImageRequiresSupport('Runway task is unavailable', { cause })
+      throw new ImagePollPending('Runway task status is temporarily unavailable')
+    })
+    if (result.status === 'SUCCEEDED') {
+      const imageUrl = result.output?.[0]
+      if (!imageUrl) throw new ImageRequiresSupport('Runway task completed without an image')
       return {
-        imageUrl: result.output[0],
+        imageUrl,
         provider: 'runway',
-        model: task.routing.model,
-        costCredits: task.routing.estimatedCost.credits,
+        model: RUNWAY_MODEL,
+        costCredits: MAX_IMAGE_CREDITS,
       }
     }
     if (result.status === 'FAILED')
       throw new RunwayTaskError(result.failureCode ?? 'UNKNOWN')
     if (['CANCELED', 'CANCELLED'].includes(result.status))
-      throw new Error('Runway image generation canceled')
+      throw new ImageRequiresSupport('Runway image generation canceled')
   }
-  throw new Error(
+  throw new ImagePollPending(
     'Runway image generation timed out. No automatic paid retry was submitted.',
   )
 }

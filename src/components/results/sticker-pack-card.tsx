@@ -18,7 +18,7 @@ interface StickerPackCardProps {
   styleName: string
   stickers: StickerData[]
   onStickerClick: (sticker: StickerData, index: number) => void
-  onDownload: () => void
+  onDownload?: () => void
   isDownloading?: boolean
   currentDownload?: string | null
 }
@@ -43,13 +43,13 @@ export function StickerPackCard({
             </CardTitle>
             <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">{stickers.length} stickers</p>
           </div>
-          <DownloadPackButton
+          {onDownload && <DownloadPackButton
             packName={styleName}
             onDownload={onDownload}
             isDownloading={isDownloading}
             currentDownload={currentDownload}
             size="sm"
-          />
+          />}
         </div>
       </CardHeader>
 

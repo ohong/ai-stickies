@@ -1,48 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Clock, Package, Loader2, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { SessionCounter } from '@/app/components/create/session-counter'
 import { useSession } from '@/src/hooks/use-session'
-import { parseApiResponse } from '@/src/lib/utils/http'
-
-interface HistoryItem {
-  generationId: string
-  createdAt: string
-  status: 'pending' | 'processing' | 'completed' | 'failed'
-  styleCount?: number
-}
 
 export default function HistoryPage() {
   const router = useRouter()
-  const [history, setHistory] = useState<HistoryItem[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useSession()
-
-  useEffect(() => {
-    async function fetchHistory() {
-      try {
-        const response = await fetch('/api/session')
-        const data = await parseApiResponse<{
-          success: boolean
-          data?: { history?: HistoryItem[] }
-        }>(response, 'Failed to load history')
-        if (data.success) {
-          setHistory(data.data?.history || [])
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load')
-      } finally {
-        setIsLoading(false)
-      }
-    }
-    fetchHistory()
-  }, [])
+  const { history, signedIn, isLoading, error, refresh } = useSession()
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString)
@@ -54,20 +20,7 @@ export default function HistoryPage() {
     })
   }
 
-  const getStatusBadge = (status: HistoryItem['status']) => {
-    switch (status) {
-      case 'completed':
-        return <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700">Completed</span>
-      case 'processing':
-        return <span className="px-2 py-0.5 text-xs rounded-full bg-blue-100 text-blue-700">Processing</span>
-      case 'pending':
-        return <span className="px-2 py-0.5 text-xs rounded-full bg-yellow-100 text-yellow-700">Pending</span>
-      case 'failed':
-        return <span className="px-2 py-0.5 text-xs rounded-full bg-red-100 text-red-700">Failed</span>
-    }
-  }
 
-  const completedGenerations = history.filter(h => h.status === 'completed')
 
   return (
     <div className="min-h-dvh bg-background">
@@ -82,7 +35,6 @@ export default function HistoryPage() {
               </div>
               <span className="font-bold text-foreground">AI Stickies</span>
             </Link>
-            <SessionCounter />
           </div>
         </div>
       </header>
@@ -109,11 +61,11 @@ export default function HistoryPage() {
         ) : error ? (
           <div className="text-center py-16">
             <p className="text-destructive mb-4">{error}</p>
-            <Button variant="outline" onClick={() => window.location.reload()}>
+            <Button variant="outline" onClick={refresh}>
               Retry
             </Button>
           </div>
-        ) : completedGenerations.length === 0 ? (
+        ) : history.length === 0 ? (
           <div className="text-center py-16 bg-secondary/30 rounded-xl border border-border">
             <Package className="size-12 text-muted-foreground mx-auto mb-4" />
             <h3 className="text-lg font-medium text-foreground mb-2">No generations yet</h3>
@@ -126,10 +78,10 @@ export default function HistoryPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {completedGenerations.map((item) => (
+            {history.map((item) => (
               <Link
                 key={item.generationId}
-                href={`/create/results?generationId=${item.generationId}`}
+                href={`/create/${item.stage === "previews" ? "styles" : "results"}?generationId=${item.generationId}`}
                 className="block p-4 bg-card rounded-xl border border-border hover:border-primary/50 active:bg-secondary/50 hover:shadow-sm transition-all"
               >
                 <div className="flex items-center justify-between gap-3">
@@ -140,14 +92,14 @@ export default function HistoryPage() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-medium text-sm sm:text-base text-foreground">
-                          Sticker Pack{item.styleCount && item.styleCount > 1 ? 's' : ''}
+                          {item.stage === 'previews' ? 'Style previews' : item.styleCount === 1 ? 'Sticker Pack' : 'Sticker Packs'}
                         </span>
-                        {getStatusBadge(item.status)}
+                        <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700">{({ completed: 'Completed', processing: 'In progress', failed: 'Needs attention', pending: 'Queued' })[item.status]}</span>
                       </div>
                       <div className="flex items-center gap-1 text-xs sm:text-sm text-muted-foreground mt-0.5">
                         <Clock className="size-3 shrink-0" />
                         <span className="truncate">{formatDate(item.createdAt)}</span>
-                        {item.styleCount && (
+                        {item.styleCount !== undefined && item.styleCount > 0 && (
                           <span className="ml-1 sm:ml-2 shrink-0">
                             {item.styleCount} style{item.styleCount > 1 ? 's' : ''}
                           </span>
@@ -164,7 +116,7 @@ export default function HistoryPage() {
 
         <div className="mt-8 p-4 bg-secondary/30 rounded-xl border border-border">
           <p className="text-sm text-muted-foreground text-center">
-            History expires after 24 hours. Download your packs before they expire.
+            {signedIn ? 'Your packs are saved to your account.' : 'Anonymous history is eligible for cleanup after 24 hours of inactivity.'}
           </p>
         </div>
       </main>

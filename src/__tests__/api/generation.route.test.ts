@@ -5,6 +5,8 @@ import { NextRequest } from 'next/server'
 // Mocks — must be declared before the route handler import
 // ---------------------------------------------------------------------------
 
+vi.mock('next/server', async importOriginal => ({ ...await importOriginal<typeof import('next/server')>(), after: vi.fn() }))
+
 vi.mock('@/src/lib/services/session.service', () => ({
   getSessionIdFromCookie: vi.fn(),
 }))
