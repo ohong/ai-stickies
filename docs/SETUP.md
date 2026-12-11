@@ -106,7 +106,7 @@ A customer chooses one preview and pays USD 9.99 for ten stickers in that style.
 
 1. Use the existing Side Projects Stripe account (`acct_1EIUJTIBnfILku1P`). Its live AI Stickies one-time price is `price_1UlONKIBnfILku1PiCnTkCau`. Use a corresponding sandbox price for local checkout tests.
 2. Point a Stripe webhook at `https://aistickies.com/api/stripe/webhook` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`.
-3. Set `STRIPE_STICKER_PACK_PRICE_ID`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in Vercel Production. Store the two secrets as sensitive values. The app needs Checkout Sessions write access, and the price verifier needs Prices read access.
+3. Set `STRIPE_STICKER_PACK_PRICE_ID`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in Vercel Production. Store the two secrets as sensitive values. For a restricted key, grant Checkout Sessions write and Payment Intents read so the app can resume checkout. The price verifier also reads Prices and Products. To import the existing live account with a managed credential, use [Stripe for Vercel](https://vercel.com/ohong-projects/~/integrations/stripe).
 4. Set `CRON_SECRET` for scheduled worker recovery and cleanup. Redeploy to load the settings. Run `VERCEL_ENV=production bun run verify:payments` to verify the live price. Workers recover unattended jobs every five minutes. Cleanup runs daily.
 
 Use the local Supabase Docker stack and Stripe sandbox for test purchases. Production uses the existing AI Stickies Supabase project (`gyzryqugrswegbtrokzi`).
