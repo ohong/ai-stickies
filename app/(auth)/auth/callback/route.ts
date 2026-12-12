@@ -1,9 +1,6 @@
 import { NextResponse } from 'next/server'
-import { validate as isUuid } from 'uuid'
 import { createClient } from '@/src/lib/supabase/server'
-
-import { migrateAnonymousSession } from '@/src/lib/services/auth.service'
-import { readSessionCookie, setSessionCookie } from '@/src/lib/services/session.service'
+import { attachGuestSession } from '@/src/lib/services/session.service'
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
@@ -19,20 +16,23 @@ export async function GET(request: Request) {
     }
   }
 
+  const login = new URL('/login', origin)
+  if (redirect.pathname !== '/') login.searchParams.set('next', redirect.pathname + redirect.search)
   if (code) {
     const supabase = await createClient()
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
     if (!error && data.user) {
-      const source = await readSessionCookie()
-      if (source && isUuid(source)) {
-        const merged = await migrateAnonymousSession(source, data.user.id)
-        if (merged) await setSessionCookie(merged)
+      try {
+        await attachGuestSession(data.user.id)
+      } catch {
+        login.searchParams.set('error', 'restore')
+        return NextResponse.redirect(login)
       }
       return NextResponse.redirect(redirect)
     }
   }
 
-  // Auth code error — redirect to login with error indication
-  return NextResponse.redirect(`${origin}/login?error=auth`)
+  login.searchParams.set('error', 'auth')
+  return NextResponse.redirect(login)
 }

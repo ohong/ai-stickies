@@ -1,89 +1,87 @@
-import Link from "next/link";
-import { PageContainer } from "./page-container";
-import { AuthButtons } from "./auth-buttons";
+'use client'
+
+import Link from 'next/link'
+import { useRef, useState, useEffect } from 'react'
+import { usePathname } from 'next/navigation'
+import { isLocale, siteLanguages } from '@/src/lib/locale'
+import { useLocale } from '../locale-provider'
+import { Brand, Icon } from '../brand'
+import { AuthButtons } from './auth-buttons'
+
+export function LanguagePicker() {
+  const { t, locale, switchLanguage } = useLocale()
+  return (
+    <label className="locale-picker">
+      <Icon name="globe" size={19} />
+      <span aria-hidden="true">{siteLanguages[locale]}</span>
+      <Icon name="down" size={16} />
+      <select value={locale} aria-label={t('Language', '語言', '言語')}
+        onChange={event => {
+          if (isLocale(event.target.value)) switchLanguage(event.target.value)
+        }}>
+        {Object.entries(siteLanguages).map(([value, label]) =>
+          <option lang={value} key={value} value={value}>{label}</option>
+        )}
+      </select>
+    </label>
+  )
+}
 
 export function Header() {
+  const { t } = useLocale()
+  const current = usePathname()
+  const [open, setOpen] = useState(false)
+  const nav = useRef<HTMLElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function outside(event: Event) {
+      if (!nav.current?.contains(event.target as Node)) setOpen(false)
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        trigger.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-sm border-b border-border">
-      <PageContainer>
-        <nav className="flex items-center justify-between h-16">
-          {/* Skip to main content link for accessibility */}
-          <a
-            href="#main-content"
-            className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md"
-          >
-            Skip to main content
-          </a>
-
-          <Link
-            href="/"
-            className="flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg"
-          >
-            <div className="size-8 rounded-lg bg-primary flex items-center justify-center">
-              <svg
-                className="size-5 text-primary-foreground"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                />
-              </svg>
-            </div>
-            <span className="font-bold text-lg text-foreground tracking-tight">
-              AI Stickies
-            </span>
-          </Link>
-
-          <div className="hidden md:flex items-center gap-8 text-sm">
-            <Link
-              href="/#features"
-              className="text-muted-foreground hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4"
-            >
-              How it Works
-            </Link>
-            <Link
-              href="/#styles"
-              className="text-muted-foreground hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4"
-            >
-              Styles
-            </Link>
-            <Link
-              href="/gallery"
-              className="text-muted-foreground hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4"
-            >
-              Gallery
-            </Link>
-            <Link
-              href="/#faq"
-              className="text-muted-foreground hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4"
-            >
-              FAQ
-            </Link>
-            <Link
-              href="/pricing"
-              className="text-muted-foreground hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline focus-visible:underline-offset-4"
-            >
-              Pricing
-            </Link>
+    <header className="site-header">
+      <a href="#main-content" className="skip-link">{t('Skip to content', '跳到主要內容', '本文に移動')}</a>
+      <nav ref={nav} className="site-nav" aria-label={t('Main', '主選單', 'メイン')}>
+        <Brand />
+        <div className="compact-picker"><LanguagePicker /></div>
+        <button type="button" ref={trigger} className="menu-trigger" aria-label={t('Menu', '選單', 'メニュー')}
+          aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'close' : 'menu'} size={24} />
+        </button>
+        <div className="site-links" id="navigation" data-open={open} onClick={e => {
+          if ((e.target as Element).closest('a')) setOpen(false)
+        }}>
+          <div className="page-links">
+            {current === '/' || isLocale(current.slice(1)) ? (
+              <>
+                <Link href="#features">{t('How it works', '製作教學', '使い方')}</Link>
+                <Link href="#examples">{t('Examples', '貼圖範例', '作例')}</Link>
+              </>
+            ) : <Link href="/create">{t('Create', '製作貼圖', 'スタンプを作る')}</Link>}
+            <Link href="/pricing">{t('Pricing', '價格', '料金')}</Link>
+            <Link href="/history">{t('My stickers', '我的貼圖', 'マイスタンプ')}</Link>
           </div>
-
-          <div className="flex items-center gap-3">
-            <Link
-              href="/create"
-              className="bg-primary hover:bg-primary/90 active:scale-95 text-primary-foreground font-semibold px-5 py-2.5 sm:py-2 rounded-full text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 transition-transform"
-            >
-              Get Started
-            </Link>
-            <AuthButtons />
-          </div>
-        </nav>
-      </PageContainer>
+          <div className="wide-picker"><LanguagePicker /></div>
+          <AuthButtons />
+        </div>
+      </nav>
     </header>
-  );
+  )
 }

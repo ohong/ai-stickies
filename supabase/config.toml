@@ -7,7 +7,7 @@ shadow_port = 55340
 major_version = 17
 [studio]
 enabled = false
-[inbucket]
+[local_smtp]
 port = 55344
 [analytics]
 enabled = false
@@ -16,3 +16,11 @@ enabled = false
 [auth]
 site_url = "http://localhost:3000"
 additional_redirect_urls = ["http://localhost:3000/auth/callback", "http://localhost:34681/auth/callback"]
+
+[auth.email.template.magic_link]
+subject = "AI Stickies · Sign in / 登入 / ログイン"
+content_path = "./supabase/templates/sign-in.html"
+
+[auth.email.template.confirmation]
+subject = "AI Stickies · Sign in / 登入 / ログイン"
+content_path = "./supabase/templates/sign-in.html"

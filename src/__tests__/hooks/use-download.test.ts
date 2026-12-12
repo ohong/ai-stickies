@@ -89,7 +89,8 @@ describe('useDownload', () => {
 
       // Verify blob URL creation and cleanup
       expect(mockCreateObjectURL).toHaveBeenCalled()
-      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/fake-url')
+      expect(result.current.archive?.href).toBe('blob:http://localhost/fake-url')
+      expect(mockRevokeObjectURL).not.toHaveBeenCalled()
 
       // Verify download link
       expect(lastCreatedAnchor.download).toBe('cool-stickers-stickers.zip')
@@ -213,70 +214,6 @@ describe('useDownload', () => {
       })
 
       expect(result.current.downloadError).toBe('No packs available')
-    })
-  })
-
-  describe('downloadSingleSticker', () => {
-    it('handles successful single sticker download', async () => {
-      mockFetch.mockResolvedValueOnce(mockBlobResponse())
-
-      const { result } = renderHook(() => useDownload())
-
-      await act(async () => {
-        await result.current.downloadSingleSticker(
-          'https://example.com/sticker.png',
-          'Happy Face'
-        )
-      })
-
-      expect(result.current.isDownloading).toBe(false)
-      expect(result.current.downloadError).toBeNull()
-
-      expect(mockFetch).toHaveBeenCalledWith('https://example.com/sticker.png')
-      expect(lastCreatedAnchor.download).toBe('sticker-happy-face.png')
-      expect(mockClick).toHaveBeenCalled()
-    })
-
-    it('handles fetch error for single sticker', async () => {
-      mockFetch.mockResolvedValueOnce(
-        new Response(null, { status: 404, statusText: 'Not Found' })
-      )
-
-      const { result } = renderHook(() => useDownload())
-
-      await act(async () => {
-        await result.current.downloadSingleSticker(
-          'https://example.com/missing.png',
-          'Sad'
-        )
-      })
-
-      expect(result.current.downloadError).toBe('Failed to fetch sticker')
-    })
-
-    it('sets currentDownload to emotion during download', async () => {
-      let resolveDownload!: (value: Response) => void
-      const downloadPromise = new Promise<Response>((resolve) => {
-        resolveDownload = resolve
-      })
-      mockFetch.mockReturnValueOnce(downloadPromise)
-
-      const { result } = renderHook(() => useDownload())
-
-      let downloadDone: Promise<void>
-      act(() => {
-        downloadDone = result.current.downloadSingleSticker(
-          'https://example.com/sticker.png',
-          'Excited'
-        )
-      })
-
-      expect(result.current.currentDownload).toBe('Excited')
-
-      await act(async () => {
-        resolveDownload(mockBlobResponse())
-        await downloadDone
-      })
     })
   })
 

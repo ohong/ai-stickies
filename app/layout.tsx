@@ -1,112 +1,57 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
-import "./globals.css";
-import { Agentation } from "./agentation";
-import { getAppUrl } from "@/src/lib/config";
+import type { Metadata, Viewport } from 'next'
+import { Fredoka, Nunito, Caveat } from 'next/font/google'
+import { Analytics } from '@vercel/analytics/next'
+import './globals.css'
+import { Agentation } from './agentation'
+import { LocaleProvider } from './components/locale-provider'
+import { getAppUrl, isStripeCheckoutConfigured } from '@/src/lib/config'
+import { getLocale } from '@/src/lib/server-locale'
+import { PACK_PRICE_CENTS } from '@/src/constants/pack-price'
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+const display = Fredoka({ variable: '--display', subsets: ['latin'] })
+const body = Nunito({ variable: '--body', subsets: ['latin'] })
+const handwritten = Caveat({ variable: '--hand', subsets: ['latin'] })
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+export const viewport: Viewport = { viewportFit: 'cover', themeColor: '#fffaed' }
 
-const SITE_NAME = "AI Stickies";
-const SITE_DESCRIPTION =
-  "Turn your selfie into a pack of 10 cute, personalized LINE stickers in minutes. Choose from 5 unique artistic styles and start expressing yourself!";
-const APP_URL = getAppUrl();
+const appUrl = getAppUrl()
 
-export const metadata: Metadata = {
-  title: {
-    default: `${SITE_NAME} - Make Your Own LINE Stickers`,
-    template: `%s | ${SITE_NAME}`,
-  },
-  description: SITE_DESCRIPTION,
-  metadataBase: new URL(APP_URL),
-  keywords: [
-    "LINE stickers",
-    "AI stickers",
-    "custom stickers",
-    "personalized stickers",
-    "sticker maker",
-    "LINE creator",
-  ],
-  robots: {
-    index: true,
-    follow: true,
-  },
-  openGraph: {
-    title: `${SITE_NAME} - Make Your Own LINE Stickers`,
-    description:
-      "Turn your selfie into a pack of 10 cute, personalized LINE stickers in minutes.",
-    type: "website",
-    locale: "en_US",
-    siteName: SITE_NAME,
-    images: [
-      {
-        url: "/opengraph-image",
-        width: 1200,
-        height: 630,
-        alt: "AI Stickies - Create Personalized LINE Stickers",
-      },
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getLocale()
+  const title = t('AI Stickies | Make stickers for LINE', 'AI Stickies | 自製 LINE 貼圖', 'AI Stickies | LINE で使えるスタンプ作り')
+  const description = t(
+    'Turn one photo into stickers to share in LINE chats. Try five styles for free and save your favorites.',
+    '把一張照片變成專屬貼圖，傳給 LINE 好友。免費試試五種畫風，還能儲存喜歡的貼圖。',
+    '写真1枚から、LINEで送れるオリジナルスタンプを作ろう。5つの絵柄を無料で試して、お気に入りを保存できます。'
+  )
+  return {
+    title: { default: title, template: '%s | AI Stickies' },
+    description, metadataBase: new URL(appUrl),
+    openGraph: { title, description, type: 'website', locale: t('en_US', 'zh_TW', 'ja_JP'), siteName: 'AI Stickies' },
+    twitter: { card: 'summary_large_image', title, description },
+  }
+}
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { locale } = await getLocale()
+  const jsonLd = {
+    '@context': 'https://schema.org', '@type': 'SoftwareApplication',
+    name: 'AI Stickies', applicationCategory: 'DesignApplication', url: appUrl, operatingSystem: 'Web',
+    offers: [
+      { '@type': 'Offer', name: 'Style previews', price: '0', priceCurrency: 'USD' },
+      ...(isStripeCheckoutConfigured() ? [
+        { '@type': 'Offer', name: '10 stickers', price: PACK_PRICE_CENTS / 100, priceCurrency: 'USD' }
+      ] : []),
     ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: `${SITE_NAME} - Make Your Own LINE Stickers`,
-    description:
-      "Turn your selfie into a pack of 10 cute, personalized LINE stickers in minutes.",
-    images: ["/opengraph-image"],
-  },
-  icons: {
-    icon: "/icon.svg",
-    apple: "/apple-touch-icon.png",
-  },
-  other: {
-    "theme-color": "#0CC755",
-  },
-};
-
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: SITE_NAME,
-  applicationCategory: "DesignApplication",
-  description: SITE_DESCRIPTION,
-  url: APP_URL,
-  operatingSystem: "Web",
-  offers: {
-    "@type": "Offer",
-    price: "0",
-    priceCurrency: "USD",
-  },
-};
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+  }
   return (
-    <html lang="en">
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
-      </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
-        <Analytics />
+    <html lang={locale} data-scroll-behavior="smooth" className={`${display.variable} ${body.variable} ${handwritten.variable}`}>
+      <body className="antialiased">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+        <LocaleProvider initial={locale}>{children}</LocaleProvider>
+        {process.env.VERCEL === '1' && <Analytics />}
         <Agentation />
       </body>
     </html>
-  );
+  )
 }

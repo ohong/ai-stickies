@@ -1,169 +1,73 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { readApiError } from '@/src/lib/utils/http'
 import type { Platform } from '@/src/constants/platform-specs'
 
-interface DownloadState {
-  isDownloading: boolean
-  downloadError: string | null
-  currentDownload: string | null
-}
+export type ArchiveLink = { href: string; download: string }
 
 export function useDownload() {
-  const [state, setState] = useState<DownloadState>({
-    isDownloading: false,
-    downloadError: null,
-    currentDownload: null,
-  })
+  const [currentDownload, setCurrentDownload] = useState<string | null>(null)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
+  const [archive, setArchive] = useState<ArchiveLink>()
 
-  const downloadPack = useCallback(async (packId: string, packName: string, publicSlug?: string) => {
-    setState({ isDownloading: true, downloadError: null, currentDownload: packName })
+  useEffect(() => {
+    if (!archive) return
+    // WebKit may still be opening the URL when the export dialog closes.
+    return () => { window.setTimeout(() => URL.revokeObjectURL(archive.href), 60_000) }
+  }, [archive])
 
+  const saveArchive = useCallback(async (name: string, url: string, filename: string, options?: RequestInit) => {
+    setCurrentDownload(name)
+    setDownloadError(null)
+    setArchive(undefined)
     try {
-      const response = await fetch(publicSlug ? `/api/public/packs/${encodeURIComponent(publicSlug)}/download` : `/api/packs/${packId}/download`)
-
-      if (!response.ok) {
-        throw new Error(await readApiError(response, 'Download failed'))
+      const response = await (options ? fetch(url, options) : fetch(url))
+      if (!response.ok) throw new Error(await readApiError(response, 'Download failed'))
+      const blob = await response.blob()
+      if (!blob.size || !['application/zip', 'application/octet-stream'].includes(blob.type.split(';')[0])) {
+        throw new Error('Invalid archive')
       }
 
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${packName.replace(/\s+/g, '-').toLowerCase()}-stickers.zip`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-
-      setState({ isDownloading: false, downloadError: null, currentDownload: null })
+      const link = { href: URL.createObjectURL(blob), download: filename }
+      setArchive(link)
+      const anchor = Object.assign(document.createElement('a'), link)
+      document.body.appendChild(anchor)
+      anchor.click()
+      document.body.removeChild(anchor)
+      return true
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Download failed'
-      setState({ isDownloading: false, downloadError: message, currentDownload: null })
+      setDownloadError(error instanceof Error ? error.message : 'Download failed')
+      return false
+    } finally {
+      setCurrentDownload(null)
     }
   }, [])
+
+  const downloadPack = useCallback(async (id: string, name: string, slug?: string) => {
+    const url = slug ? `/api/public/packs/${encodeURIComponent(slug)}/download` : `/api/packs/${id}/download`
+    await saveArchive(name, url, `${name.replace(/\s+/g, '-').toLowerCase()}-stickers.zip`)
+  }, [saveArchive])
 
   const downloadAll = useCallback(async (generationId: string) => {
-    setState({ isDownloading: true, downloadError: null, currentDownload: 'all packs' })
+    await saveArchive('all packs', `/api/session/download-all?generationId=${encodeURIComponent(generationId)}`, 'ai-stickies-all-packs.zip')
+  }, [saveArchive])
 
-    try {
-      const response = await fetch(`/api/session/download-all?generationId=${generationId}`)
+  const downloadMarketplaceZip = useCallback((id: string, stickerIds: string[]) =>
+    saveArchive('marketplace package', `/api/packs/${id}/export`, 'line-marketplace-stickers.zip', {
+      method: 'POST',
+      headers: { Accept: 'application/zip', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stickerIds }),
+    }), [saveArchive])
 
-      if (!response.ok) {
-        throw new Error(await readApiError(response, 'Download failed'))
-      }
+  const downloadPlatformExport = useCallback((id: string, name: string, platform: Platform) =>
+    saveArchive(`${platform} export`, `/api/packs/${id}/export/${platform}`,
+      `${name.replace(/\s+/g, '-').toLowerCase()}-${platform}-stickers.zip`), [saveArchive])
 
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `ai-stickies-all-packs.zip`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-
-      setState({ isDownloading: false, downloadError: null, currentDownload: null })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Download failed'
-      setState({ isDownloading: false, downloadError: message, currentDownload: null })
-    }
-  }, [])
-
-  const downloadSingleSticker = useCallback(async (imageUrl: string, emotion: string) => {
-    setState({ isDownloading: true, downloadError: null, currentDownload: emotion })
-
-    try {
-      const response = await fetch(imageUrl)
-      if (!response.ok) throw new Error('Failed to fetch sticker')
-
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `sticker-${emotion.replace(/\s+/g, '-').toLowerCase()}.png`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-
-      setState({ isDownloading: false, downloadError: null, currentDownload: null })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Download failed'
-      setState({ isDownloading: false, downloadError: message, currentDownload: null })
-    }
-  }, [])
-
-  const downloadMarketplaceZip = useCallback(async (packId: string, stickerIds: string[]) => {
-    setState({ isDownloading: true, downloadError: null, currentDownload: 'marketplace package' })
-
-    try {
-      const response = await fetch(`/api/packs/${packId}/export`, { method: 'POST', headers: { Accept: 'application/zip', 'Content-Type': 'application/json' }, body: JSON.stringify({ stickerIds }) })
-
-      if (!response.ok) {
-        throw new Error(await readApiError(response, 'Export failed'))
-      }
-
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `line-marketplace-stickers.zip`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-
-      setState({ isDownloading: false, downloadError: null, currentDownload: null })
-      return true
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Export failed'
-      setState({ isDownloading: false, downloadError: message, currentDownload: null })
-      return false
-    }
-  }, [])
-
-  const downloadPlatformExport = useCallback(async (packId: string, packName: string, platform: Platform) => {
-    setState({ isDownloading: true, downloadError: null, currentDownload: `${platform} export` })
-
-    try {
-      const response = await fetch(`/api/packs/${packId}/export/${platform}`)
-
-      if (!response.ok) {
-        throw new Error(await readApiError(response, 'Export failed'))
-      }
-
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${packName.replace(/\s+/g, '-').toLowerCase()}-${platform}-stickers.zip`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-
-      setState({ isDownloading: false, downloadError: null, currentDownload: null })
-      return true
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Export failed'
-      setState({ isDownloading: false, downloadError: message, currentDownload: null })
-      return false
-    }
-  }, [])
-
-  const clearError = useCallback(() => {
-    setState(prev => ({ ...prev, downloadError: null }))
-  }, [])
+  const clearError = useCallback(() => setDownloadError(null), [])
 
   return {
-    ...state,
-    downloadPack,
-    downloadAll,
-    downloadSingleSticker,
-    downloadMarketplaceZip,
-    downloadPlatformExport,
-    clearError,
+    currentDownload, downloadError, archive, isDownloading: currentDownload !== null,
+    downloadPack, downloadAll, downloadMarketplaceZip, downloadPlatformExport, clearError,
   }
 }

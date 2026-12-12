@@ -1,18 +1,19 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { createClient } from '@/src/lib/supabase/client'
 import { parseApiResponse } from '@/src/lib/utils/http'
 
 interface GenerationHistoryItem {
+  cover?: string
   generationId: string
   createdAt: string
   status: 'pending' | 'processing' | 'completed' | 'failed'
-  stage?: 'previews' | 'packs'
+  stage?: 'previews' | 'packs' | 'checkout'
   styleCount?: number
 }
 
 interface SessionState {
+  checkoutAvailable: boolean
   signedIn?: boolean
   resetsAt?: string | null
   sessionId: string | null
@@ -34,20 +35,12 @@ export interface LatestUpload {
 
 interface SessionResponse {
   success: boolean
-  data?: {
-    signedIn?: boolean
-    resetsAt?: string | null
-    sessionId: string
-    generationCount: number
-    remainingGenerations: number
-    maxGenerations: number
-    history: GenerationHistoryItem[]
-    latestUpload: LatestUpload | null
-  }
+  data?: Omit<SessionState, 'isLoading' | 'error'>
   error?: string
 }
 
 const initialState: SessionState = {
+  checkoutAvailable: false,
   sessionId: null,
   generationCount: 0,
   remainingGenerations: 10,
@@ -58,7 +51,7 @@ const initialState: SessionState = {
   error: null,
 }
 
-export function useSession() {
+export function useSession(withImages = false) {
   const [state, setState] = useState<SessionState>(initialState)
 
   const requestNumber = useRef(0)
@@ -68,7 +61,7 @@ export function useSession() {
     setState((prev) => ({ ...prev, isLoading: true, error: null }))
 
     try {
-      const response = await fetch('/api/session')
+      const response = await fetch(withImages ? '/api/session?images=1' : '/api/session')
       const json = await parseApiResponse<SessionResponse>(
         response,
         'Failed to fetch session'
@@ -79,20 +72,7 @@ export function useSession() {
         throw new Error(json.error ?? 'Failed to fetch session')
       }
 
-      // Update local state
-      setState({
-        sessionId: json.data.sessionId,
-        signedIn: json.data.signedIn,
-        resetsAt: json.data.resetsAt,
-        generationCount: json.data.generationCount,
-        remainingGenerations: json.data.remainingGenerations,
-        maxGenerations: json.data.maxGenerations,
-        history: json.data.history,
-        latestUpload: json.data.latestUpload,
-        isLoading: false,
-        error: null,
-      })
-
+      setState({ ...json.data, isLoading: false, error: null })
     } catch (err) {
       if (requestNumber.current !== current) return
       setState((prev) => ({
@@ -101,24 +81,13 @@ export function useSession() {
         error: err instanceof Error ? err.message : 'Unknown error',
       }))
     }
-  }, [])
+  }, [withImages])
 
   useEffect(() => {
-    // Re-fetch session when auth state changes (e.g., after login/migration)
-    const supabase = createClient()
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
-      if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
-        setState(initialState)
-        void fetchSession()
-      }
-    })
-
+    // The header reloads private pages on account changes. Repeated SIGNED_IN events must preserve drafts.
     void fetchSession()
-    return () => {
-      invalidate()
-      subscription.unsubscribe()
-    }
-  }, [fetchSession,invalidate])
+    return invalidate
+  }, [fetchSession, invalidate])
 
   const refresh = useCallback(() => {
     fetchSession()

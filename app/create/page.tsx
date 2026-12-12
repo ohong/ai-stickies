@@ -1,278 +1,158 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowRight, ArrowLeft, AlertCircle, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { ImageUploader } from '@/app/components/create/image-uploader'
 import { ImagePreview } from '@/app/components/create/image-preview'
-import { StyleInput } from '@/app/components/create/style-input'
-import { ContextInput } from '@/app/components/create/context-input'
-import { LanguageSelect } from '@/app/components/create/language-select'
-import { GenerationProgress } from '@/src/components/styles/generation-progress'
+import { Icon, Mascot } from '@/app/components/brand'
+import { useLocale } from '@/app/components/locale-provider'
 import { useUpload } from '@/src/hooks/use-upload'
 import { useSession } from '@/src/hooks/use-session'
 import { useGeneration } from '@/src/hooks/use-generation'
-import { DEFAULT_LANGUAGE, LANGUAGES } from '@/src/constants/languages'
+import { LANGUAGES, isValidLanguage } from '@/src/constants/languages'
+import { storageConfig } from '@/src/lib/config'
+import type { Translate } from '@/src/lib/locale'
 import type { Language } from '@/src/types'
 
+function photoError(error: string, t: Translate) {
+  if (/heic|heif/i.test(error)) return t('Save this photo as a JPG or take a screenshot, then try again.', '請將照片另存成 JPG 或截圖後再試一次。', 'JPGに変換するか、スクリーンショットを撮ってお試しください。')
+  if (/file size|too large/i.test(error)) {
+    const size = storageConfig.maxUploadSizeMb
+    return t(`Choose a photo up to ${size}MB.`, `請選擇 ${size} MB 以內的照片。`, `${size}MB以下の写真を選んでください。`)
+  }
+  if (/jpg|file type|invalid image/i.test(error)) return t('Choose a readable JPG, PNG, or WebP image.', '請選擇可開啟的 JPG、PNG 或 WebP 圖片。', '開けるJPG、PNG、WebP画像を選んでください。')
+  return t('We couldn’t upload your photo. Check your connection and try again.', '照片上傳失敗，請確認網路連線後再試一次。', 'アップロードできませんでした。通信状況を確認して、もう一度お試しください。')
+}
+
 export default function CreatePage() {
+  const fresh = useSearchParams().get('new') === '1'
+  const session = useSession()
+  return <PhotoPicker key={`${session.sessionId}-${fresh}`} session={session} fresh={fresh} />
+}
+
+function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession>; fresh: boolean }) {
   const router = useRouter()
+  const { t, locale } = useLocale()
   const [styleDescription, setStyleDescription] = useState('')
   const [captions, setCaptions] = useState(['', '', ''])
   const [personalContext, setPersonalContext] = useState('')
-  const [language, setLanguage] = useState<Language>(() => {
-    if (typeof navigator === 'undefined') return DEFAULT_LANGUAGE
-    return detectLanguage(navigator.language)
-  })
+  const [customLanguage, setLanguage] = useState<Language>()
+  const language = customLanguage ?? locale
+  const { resetsAt, isLoading, error, canGenerate, latestUpload, refresh } = session
+  const initial = useMemo(() => !fresh && latestUpload ? {
+    id: latestUpload.uploadId, url: latestUpload.previewUrl,
+    filename: latestUpload.filename, size: latestUpload.sizeBytes,
+  } : null, [fresh, latestUpload])
+  const { uploadedImage, isUploading, error: uploadError, uploadFile, clearUpload } = useUpload(initial, refresh)
+  const generation = useGeneration(refresh)
+  const busy = generation.isGenerating || Boolean(generation.generationId)
+  const limited = !canGenerate && !isLoading && !error
 
-  const {
-    resetsAt,
-    isLoading: sessionLoading,
-    error: sessionError,
-    canGenerate,
-    decrementGenerations,
-    latestUpload,
-  } = useSession()
-
-  const initialImage = useMemo(() => latestUpload
-    ? {
-        id: latestUpload.uploadId,
-        url: latestUpload.previewUrl,
-        filename: latestUpload.filename,
-        size: latestUpload.sizeBytes,
-      }
-    : null, [latestUpload])
-
-  const {
-    uploadedImage,
-    uploadProgress,
-    isUploading,
-    error: uploadError,
-    uploadFile,
-    clearUpload,
-    clearError,
-  } = useUpload(initialImage)
-
-  const {
-    isGenerating,
-    progress: generationProgress,
-    currentStyle,
-    error: generationError,
-    generatePreviews,
-    clearError: clearGenerationError,
-  } = useGeneration()
-
-  const handleGenerate = async () => {
-    if (!uploadedImage || !canGenerate) return
-
-    const result = await generatePreviews(uploadedImage.id, {
-      styleDescription,
-      personalContext, captions: captions.map(c => c.trim()),
-      language,
+  async function generate() {
+    if (!uploadedImage || busy || !canGenerate) return
+    const result = await generation.generatePreviews(uploadedImage.id, {
+      styleDescription: styleDescription.trim(), personalContext: personalContext.trim(),
+      captions: session.checkoutAvailable ? captions.map(c => c.trim()) : [], language,
     })
-
-    if (result) {
-      decrementGenerations()
-      router.push(`/create/styles?generationId=${result.generationId}`)
-    }
+    if (result) router.push(`/create/styles?generationId=${result.generationId}`)
   }
 
-  const isGenerateDisabled =
-    !uploadedImage || isUploading || sessionLoading || !canGenerate || isGenerating
-
-  const handleClearError = () => {
-    clearError()
-    clearGenerationError()
-  }
+  const examples = [
+    t('Good morning!', '早安！', 'おはよう！'),
+    t('On my way!', '路上了！', '今向かってるよ！'),
+    t('Miss you', '想你了', '会いたいな'),
+  ]
 
   return (
-    <div className="min-h-dvh bg-background">
-      {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-sm border-b border-border">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-14">
-            <Link href="/" className="flex items-center gap-2 text-muted-foreground hover:text-foreground">
-              <ArrowLeft className="size-4" />
-              <span className="text-sm">Back</span>
-            </Link>
-            <Link href="/" className="flex items-center gap-2">
-              <div className="size-7 rounded-lg bg-primary flex items-center justify-center">
-                <svg
-                  className="size-4 text-primary-foreground"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                  />
-                </svg>
+    <main id="main-content" className="studio">
+      {busy ? (
+        <div role="status" className="mt-14">
+          <Mascot pose="draw" size={146} className="painting" />
+          <h1>{t('Making your stickers…', '正在畫你的貼圖…', 'スタンプを作っています…')}</h1>
+        </div>
+      ) : <>
+        <h1>{uploadedImage
+          ? t('Ready to draw?', '用這張照片嗎？', 'この写真で作りますか？')
+          : t('Pick a favorite photo', '選一張喜歡的照片', 'お気に入りの写真を選ぼう')}</h1>
+        <p className="lead">{uploadedImage
+          ? t('We’ll make five free sticker previews with this photo.', '用這張照片免費試做 5 種畫風。', 'この写真で5種類のスタンプを無料でお試しできます。')
+          : t('One clear face works best. Pets are welcome, too!', '臉部清楚的單人照效果最好，也可以用毛小孩的照片！', '顔がはっきり写った写真がおすすめ。ペットの写真でも大丈夫！')}</p>
+
+        {error ? (
+          <div className="notice" role="alert">
+            <p>{t('We couldn’t connect. Please try again.', '連線失敗，請再試一次。', '接続できませんでした。もう一度お試しください。')}</p>
+            <button className="text-link" onClick={refresh}>{t('Try again', '再試一次', 'もう一度試す')}</button>
+          </div>
+        ) : limited ? (
+          <div className="notice" role="status">
+            {t('You’ve used today’s free previews.', '今天的免費試做次數已用完。', '本日の無料お試し回数に達しました。')}{' '}
+            {resetsAt && t(`Try again after ${new Date(resetsAt).toLocaleString(locale)}.`, `請在 ${new Date(resetsAt).toLocaleString(locale)} 後再試。`, `${new Date(resetsAt).toLocaleString(locale)} 以降にお試しください。`)}
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-5">
+              <button type="button" className="text-link" onClick={refresh}>{t('Check again', '再次查看', 'もう一度確認')}</button>
+              <Link className="text-link" href="/history">{t('See my stickers', '查看我的貼圖', 'マイスタンプを見る')}</Link>
+            </div>
+          </div>
+        ) : uploadedImage ? (
+          <>
+            <ImagePreview key={uploadedImage.id} url={uploadedImage.url} filename={uploadedImage.filename}
+              onChange={() => { clearUpload(); generation.clearError() }} />
+            <details className="details-panel">
+              <summary>
+                <span>{t('Add details', '自訂貼圖', 'こだわりを追加')} <span className="font-medium">{t('(optional)', '（選填）', '（任意）')}</span></span>
+                <Icon name="down" />
+              </summary>
+              <div className="inputs">
+                <label>{t('Drawing style', '喜歡的畫風', '好きな絵柄')}
+                  <input value={styleDescription} maxLength={500} onChange={e => setStyleDescription(e.target.value)}
+                    placeholder={t('Soft pinks and colored pencil', '淡粉色、色鉛筆手繪風', '淡いピンクの色えんぴつ画')} />
+                </label>
+                <label>{t('Something about you', '你的特色或喜好', 'あなたの特徴や好きなもの')}
+                  <input value={personalContext} maxLength={500} onChange={e => setPersonalContext(e.target.value)}
+                    placeholder={t('I love gardening', '我喜歡種花', 'ガーデニングが大好き')} />
+                </label>
+                {session.checkoutAvailable ? <>
+                  <fieldset>
+                    <legend>{t('Your favorite phrases for a 10-sticker pack', '10 張貼圖組想用的口頭禪', '10枚セットに入れたい言葉')}</legend>
+                    {captions.map((value, index) => (
+                      <input key={index} aria-label={t(`Sticker caption ${index+1}`, `貼圖文字 ${index+1}`, `スタンプの言葉 ${index+1}`)}
+                        value={value} maxLength={40} placeholder={examples[index]}
+                        onChange={e => setCaptions(captions.map((old, j) => index === j ? e.target.value : old))} />
+                    ))}
+                  </fieldset>
+                  <label>{t('Sticker text language', '貼圖文字語言', 'スタンプの文字の言語')}
+                    <select value={language} onChange={e => { if (isValidLanguage(e.target.value)) setLanguage(e.target.value) }}>
+                      {Object.values(LANGUAGES).map(lang => <option value={lang.code} key={lang.code} lang={lang.code}>{lang.nativeLabel}</option>)}
+                    </select>
+                  </label>
+                </> : <p className="font-medium">{t('You can add a message after you choose a sticker.', '選好貼圖後，就可以加上文字。', 'スタンプを選んだあとで、ひと言入れられます。')}</p>}
               </div>
-              <span className="font-bold text-foreground">AI Stickies</span>
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      {/* Main content */}
-      <main className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 pt-18 sm:pt-22 pb-8 sm:pb-12">
-        {/* Page title */}
-        <div className="text-center mb-8">
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-foreground text-balance">
-            Create Your Sticker Pack
-          </h1>
-          <p className="mt-1 sm:mt-2 text-sm sm:text-base text-muted-foreground text-pretty">
-            Upload a photo and preview five sticker styles for free.
-          </p>
-        </div>
-
-        {/* Generating overlay */}
-        {isGenerating && (
-          <div className="mb-8">
-            <GenerationProgress
-              progress={generationProgress}
-              currentStyle={currentStyle}
-              totalStyles={5}
-            />
-          </div>
+            </details>
+            {generation.error && <p role="alert" className="notice">
+              {t('We couldn’t start your previews. Try again or choose another photo.', '無法開始製作，請再試一次或換一張照片。', '作成を開始できませんでした。もう一度試すか、写真を変更してください。')}
+            </p>}
+            <button className="action action-large" onClick={generate} disabled={isLoading}>
+              <Icon name="sparkle" /> {t('Preview my stickers', '免費試做貼圖', '無料で作ってみる')}
+            </button>
+          </>
+        ) : (
+          <>
+            <ImageUploader onUpload={uploadFile} isUploading={isUploading} disabled={isLoading} />
+            {uploadError && <p role="alert" className="notice">{photoError(uploadError, t)}</p>}
+            <p className="privacy-note"><Icon name="lock" size={18} />
+              <Link href="/privacy">{t('Your photo won’t appear in the gallery.', '你的原始照片不會公開。', '元の写真は公開されません。')}</Link>
+            </p>
+          </>
         )}
-
-        {/* Single-column stacked layout */}
-        <div className="space-y-6">
-          {/* Section 1: Photo upload */}
-          <section>
-            <h2 className="text-sm font-medium text-foreground mb-3">
-              Your Photo
-            </h2>
-            {uploadedImage ? (
-              <ImagePreview
-                imageUrl={uploadedImage.url}
-                filename={uploadedImage.filename}
-                size={uploadedImage.size}
-                onRemove={clearUpload}
-              />
-            ) : (
-              <ImageUploader
-                onUpload={uploadFile}
-                isUploading={isUploading}
-                uploadProgress={uploadProgress}
-                disabled={!canGenerate || isGenerating}
-              />
-            )}
-            {/* Upload error shown inline */}
-            {uploadError && (
-              <div className="mt-3 p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm flex items-start gap-2">
-                <AlertCircle className="size-4 mt-0.5 shrink-0" />
-                <span className="flex-1">{uploadError}</span>
-                <button onClick={clearError} aria-label="Dismiss error">
-                  <X className="size-4" />
-                </button>
-              </div>
-            )}
-            {!canGenerate && !sessionLoading && !sessionError && (
-              <p className="mt-3 text-sm text-amber-700 bg-amber-50 rounded-lg p-3 text-center">
-                You&apos;ve reached today&apos;s preview limit. Check back {resetsAt ? new Date(resetsAt).toLocaleString() : 'later'}.
-              </p>
-            )}
-          </section>
-
-          {/* Section 2: Customization — only show after upload */}
-          {uploadedImage && (
-            <section>
-              <details className="group rounded-2xl border border-border bg-card">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
-                  <span>Add details <span className="font-normal text-muted-foreground">(optional)</span></span>
-                  <span className="text-xs text-muted-foreground group-open:hidden">
-                    {LANGUAGES[language].nativeLabel}
-                  </span>
-                  <span className="hidden text-xs text-muted-foreground group-open:inline">
-                    Hide
-                  </span>
-                </summary>
-                <div className="border-t border-border p-4 sm:p-5 space-y-5">
-                <StyleInput
-                  value={styleDescription}
-                  onChange={setStyleDescription}
-                  disabled={isGenerating}
-                />
-                <ContextInput
-                  value={personalContext}
-                  onChange={setPersonalContext}
-                  disabled={isGenerating}
-                />
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">Three things you say</legend>
-                  {captions.map((value, i) => <input key={i} aria-label={`Sticker caption ${i+1}`}
-                    className="block w-full rounded-md border px-3 py-2" value={value} maxLength={40}
-                    placeholder={['Parking now', 'One more episode', 'On my way'][i]}
-                    onChange={event => setCaptions(captions.map((old,j) => i === j ? event.target.value : old))} />)}
-                </fieldset>
-                <LanguageSelect
-                  value={language}
-                  onChange={setLanguage}
-                  disabled={isGenerating}
-                />
-                </div>
-              </details>
-            </section>
-          )}
-
-          {/* Generation / session error shown near the action */}
-            {(generationError || sessionError) && (
-              <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-sm flex items-start gap-2">
-                <AlertCircle className="size-4 mt-0.5 shrink-0" />
-              <span className="flex-1">{getFriendlyCreateError(generationError || sessionError)}</span>
-              <button onClick={handleClearError} aria-label="Dismiss error">
-                <X className="size-4" />
-              </button>
-            </div>
-          )}
-
-          {/* Generate button — right below the form */}
-          {uploadedImage && (
-            <div className="flex flex-col items-center pt-2">
-              <Button
-                size="lg"
-                onClick={handleGenerate}
-                disabled={isGenerateDisabled}
-                className="w-full sm:w-auto min-w-[280px] h-13 text-base font-semibold"
-              >
-                Preview my stickers
-                <ArrowRight className="size-5 ml-1" />
-              </Button>
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
+        {!isUploading && !uploadedImage && (
+          <Link className="sample-link" href="/create/styles?example=garden">
+            <Image unoptimized src="/art/portrait.webp" width={50} height={50} alt="" />
+            <span>{t('Try this photo instead', '先用範例照片試試', 'サンプル写真で試す')}</span>
+            <Icon name="right" size={21} />
+          </Link>
+        )}
+      </>}
+    </main>
   )
-}
-
-function detectLanguage(locale: string): Language {
-  const normalizedLocale = locale.toLowerCase()
-
-  const exactMatch = Object.values(LANGUAGES).find(
-    (language) => language.locale.toLowerCase() === normalizedLocale
-  )
-  if (exactMatch) return exactMatch.code
-
-  const primarySubtag = normalizedLocale.split('-')[0]
-  const primaryMatch = Object.values(LANGUAGES).find(
-    (language) => language.locale.toLowerCase().split('-')[0] === primarySubtag
-  )
-
-  return primaryMatch?.code ?? DEFAULT_LANGUAGE
-}
-
-function getFriendlyCreateError(error: string | null): string {
-  if (!error) return ''
-  if (error.includes('fetch failed') || error.includes('Failed to create session')) {
-    return 'We could not reach the sticker setup service. Please try again in a moment.'
-  }
-  return error
 }

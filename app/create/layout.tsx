@@ -1,20 +1,12 @@
-import type { Metadata } from "next";
+import { getLocale } from '@/src/lib/server-locale'
+import { Header } from '../components/layout/header'
+import './studio.css'
 
-export const metadata: Metadata = {
-  title: "Create Your Sticker Pack",
-  description:
-    "Upload a selfie, customize your style, and generate a pack of 10 unique LINE stickers with AI.",
-  openGraph: {
-    title: "Create Your Sticker Pack | AI Stickies",
-    description:
-      "Upload a selfie, customize your style, and generate a pack of 10 unique LINE stickers with AI.",
-  },
-};
+export async function generateMetadata() {
+  const { t } = await getLocale()
+  return { title: t('Make stickers', '製作貼圖', 'スタンプを作る') }
+}
 
-export default function CreateLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return children;
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return <><Header />{children}</>
 }

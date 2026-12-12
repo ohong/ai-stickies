@@ -10,6 +10,9 @@ export async function localMagicLink(email: string): Promise<string> {
       const detail = await (
         await fetch(inbox + '/message/' + message.ID)
       ).json()
+      if (!/>\s*\d{6,10}\s*</.test(detail.HTML) || !detail.HTML.includes('AI Stickies')) {
+        throw new Error('Local sign-in template did not include an email code')
+      }
       const link = String(detail.HTML).match(
         /href="([^"]*\/auth\/v1\/verify[^"]*)"/
       )?.[1]

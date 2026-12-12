@@ -16,10 +16,10 @@ async function mockSessionApi(page: Page, overrides: Record<string, unknown> = {
           remainingGenerations: 8,
           maxGenerations: 10,
           history: [],
-        latestUpload: null,
-        ...overrides,
-      },
-    }),
+          latestUpload: null,
+          ...overrides,
+        },
+      }),
     })
   })
 }
@@ -50,7 +50,7 @@ async function mockUploadApi(page: Page) {
       contentType: 'application/json',
       body: JSON.stringify({
         uploadId: 'test-upload-id',
-        previewUrl: 'https://test.supabase.co/storage/v1/object/sign/uploads/test-upload-id.png?token=test',
+        previewUrl: '/art/portrait.webp',
         sessionId: 'test-session-id',
         remainingGenerations: 7,
       }),
@@ -100,15 +100,16 @@ test.describe('Upload Flow', () => {
     await page.goto('/create')
 
     // The ImageUploader component has role="button" and aria-label containing "Upload photo"
-    const dropzone = page.getByRole('button', { name: /upload photo/i })
+    const dropzone = page.getByRole('button', { name: /choose a photo/i })
     await expect(dropzone).toBeVisible()
   })
 
   test('upload page shows optional language selector after a photo exists', async ({ page }) => {
     await mockSessionApi(page, {
+      checkoutAvailable: true,
       latestUpload: {
         uploadId: 'restored-upload-id',
-        previewUrl: 'https://test.supabase.co/storage/v1/object/sign/uploads/restored-photo.png?token=test',
+        previewUrl: '/art/portrait.webp',
         filename: 'restored-photo.png',
         sizeBytes: 1024,
       },
@@ -117,7 +118,7 @@ test.describe('Upload Flow', () => {
 
     await expect(page.getByText('restored-photo.png')).toBeVisible()
     await page.getByText(/add details/i).click()
-    const langLabel = page.getByText('Sticker Text Language')
+    const langLabel = page.getByText('Sticker text language')
     await expect(langLabel).toBeVisible()
   })
 
@@ -146,7 +147,7 @@ test.describe('Upload Flow', () => {
     // Create a file input event with a valid PNG
     const fileInput = page.locator('input[type="file"]')
 
-    // Upload using the hidden file input
+    await expect(page.getByRole('button', { name: /choose a photo/i })).toBeEnabled()
     await fileInput.setInputFiles({
       name: 'test-photo.png',
       mimeType: 'image/png',
@@ -156,9 +157,10 @@ test.describe('Upload Flow', () => {
     // After upload, ImagePreview should appear with the filename
     await expect(page.getByText('test-photo.png')).toBeVisible({ timeout: 10000 })
 
-    // The remove button should be visible
-    const removeBtn = page.getByRole('button', { name: /remove image/i })
+    const removeBtn = page.getByRole('button', { name: /change photo/i })
     await expect(removeBtn).toBeVisible()
+    await removeBtn.click()
+    await expect(page.getByRole('button', { name: /choose a photo/i })).toBeEnabled()
   })
 
   test('shows error message for invalid file type', async ({ page }) => {
@@ -224,7 +226,7 @@ test.describe('Upload Flow', () => {
     await mockSessionApi(page, {
       latestUpload: {
         uploadId: 'restored-upload-id',
-        previewUrl: 'https://test.supabase.co/storage/v1/object/sign/uploads/restored-photo.png?token=test',
+        previewUrl: '/art/portrait.webp',
         filename: 'restored-photo.png',
         sizeBytes: 1024,
       },
@@ -261,8 +263,83 @@ test.describe('File Validation', () => {
 
   test('dropzone shows upload instructions', async ({ page, isMobile }) => {
     await expect(
-      page.getByText(isMobile ? /tap to upload a photo/i : /drop your photo here/i)
+      page.getByText(isMobile ? /choose a photo/i : /drop your photo here/i)
     ).toBeVisible()
     await expect(page.getByText(/jpg, png, or webp up to 10mb/i)).toBeVisible()
   })
+})
+
+test('a Traditional Chinese visitor makes a free sticker and keeps it when changing languages', async ({ page }) => {
+  await mockSessionApi(page)
+  await mockUploadApi(page)
+  let id = ''
+  let language = ''
+  let checkoutCalls = 0
+  await page.route('**/api/stripe/checkout', route => {
+    checkoutCalls++
+    return route.abort()
+  })
+  await page.route('**/api/generate/previews', route => {
+    const body = route.request().postDataJSON()
+    id = body.generationId
+    language = body.language
+    return route.fulfill({ status: 202, json: { generationId: id } })
+  })
+  await page.route('**/api/generations/*', route => route.fulfill({
+    json: {
+      generation: { id, status: 'completed' },
+      checkoutAvailable: false,
+      previews: [{ id: 'one', styleName: 'Chibi', previewUrl: '/art/previews/chibi.png' }],
+    },
+  }))
+
+  await page.goto('/')
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW')
+  await page.getByRole('link', { name: '開始製作貼圖' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
+  await expect(page.getByRole('button', { name: /選擇照片/ })).toBeEnabled()
+  await page.locator('input[type="file"]').setInputFiles('public/art/portrait.webp')
+  await page.getByText(/自訂貼圖/).click()
+  await expect(page.getByText('選好貼圖後，就可以加上文字。')).toBeVisible()
+  await expect(page.getByText('貼圖文字語言')).toHaveCount(0)
+  await page.getByRole('button', { name: '免費試做貼圖' }).click()
+  await expect(page.getByRole('heading', { name: '選一張喜歡的貼圖' })).toBeVisible()
+  expect(language).toBe('zh-TW')
+  await expect(page.getByRole('button', { name: '儲存圖片' })).toBeEnabled()
+  await page.getByRole('combobox', { name: '語言' }).selectOption('ja')
+  await expect(page.getByRole('radio', { name: 'ちびキャラ' })).toBeChecked()
+  await expect(page.getByRole('button', { name: '画像を保存' })).toBeEnabled()
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
+  await expect(page.getByRole('heading', { name: 'スタンプを選ぼう' })).toBeVisible()
+  expect(checkoutCalls).toBe(0)
+})
+
+test('Back to a shared landing page restores its language and help links', async ({ page }) => {
+  await page.goto('/en')
+  const menu = page.getByRole('button', { name: 'Menu' })
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('link', { name: 'Pricing' }).click()
+  await expect(page).toHaveURL(/\/pricing$/)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/en$/)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en')
+  await page.getByRole('link', { name: 'Help' }).click()
+  await expect(page).toHaveURL(/\/en#faq$/)
+})
+
+test('a shared landing page opens in its own language and updates the next page', async ({ page }) => {
+  await mockSessionApi(page)
+  await page.goto('/ja')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('スタンプに')
+  await page.getByRole('combobox', { name: '言語' }).selectOption('zh-TW')
+  await expect(page).toHaveURL(/\/zh-TW$/)
+  await page.getByRole('link', { name: '開始製作貼圖' }).click()
+  await expect(page.getByRole('heading', { name: '選一張喜歡的照片' })).toBeVisible()
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
 })

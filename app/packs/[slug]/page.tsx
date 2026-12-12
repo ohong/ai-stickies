@@ -1,3 +1,7 @@
+import { cache } from 'react'
+import { Header } from '@/app/components/layout/header'
+import { getLocale } from '@/src/lib/server-locale'
+import { styleLabel } from '@/src/lib/locale'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import Link from 'next/link'
@@ -6,20 +10,23 @@ import { getPackBySlug, incrementViewCount } from '@/src/lib/services/share.serv
 import { getShareUrl } from '@/src/lib/utils/share'
 import { PublicPackView } from './public-pack-view'
 
+const getPublicPack = cache(getPackBySlug)
+
 interface PageProps {
   params: Promise<{ slug: string }>
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
-  const pack = await getPackBySlug(slug)
+  const [{ t }, pack] = await Promise.all([getLocale(), getPublicPack(slug)])
 
   if (!pack) {
-    return { title: 'Pack Not Found' }
+    return { title: t('Pack not found', '找不到貼圖組', 'セットが見つかりません') }
   }
 
-  const title = `${pack.style_name} Sticker Pack`
-  const description = `Check out this ${pack.style_name} sticker pack with ${pack.stickers.length} stickers, made with AI Stickies.`
+  const style = styleLabel(t, pack.style_name)
+  const title = t(`${style} sticker pack`, `${style}貼圖組`, `${style}のスタンプセット`)
+  const description = t('Tap a sticker to save it or send it on LINE.', '點選貼圖就能儲存或傳給 LINE 好友。', 'スタンプをタップして保存したり、LINEで送ったりできます。')
   const shareUrl = getShareUrl(slug)
 
   return {
@@ -41,7 +48,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function PublicPackPage({ params }: PageProps) {
   const { slug } = await params
-  const pack = await getPackBySlug(slug)
+  const [{ t }, pack] = await Promise.all([getLocale(), getPublicPack(slug)])
 
   if (!pack) {
     notFound()
@@ -52,51 +59,16 @@ export default async function PublicPackPage({ params }: PageProps) {
   })
 
   return (
-    <div className="min-h-dvh bg-background">
-      <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-sm border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav className="flex items-center justify-between h-16">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="size-8 rounded-lg bg-primary flex items-center justify-center">
-                <svg
-                  className="size-5 text-primary-foreground"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                  />
-                </svg>
-              </div>
-              <span className="font-bold text-lg text-foreground tracking-tight">AI Stickies</span>
-            </Link>
-            <Link
-              href="/create"
-              className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-5 py-2 rounded-full text-sm transition-transform active:scale-95"
-            >
-              Make Your Own
-            </Link>
-          </nav>
-        </div>
-      </header>
-
-      <main id="main-content" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-foreground mb-2 text-balance">
-            {pack.style_name}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {pack.stickers.length} stickers &middot; {pack.view_count.toLocaleString()} views
-          </p>
-        </div>
-
+    <>
+      <Header />
+      <main id="main-content" className="max-w-5xl mx-auto px-3 pt-6 pb-16 text-center">
+        <h1 className="text-4xl md:text-5xl mb-3">{styleLabel(t, pack.style_name)}</h1>
+        <p className="text-lg text-muted-foreground mb-6">
+          {t('Tap a sticker to save it or send it on LINE.', '點選貼圖就能儲存或傳給 LINE 好友。', 'タップして保存したり、LINEで送ったりできます。')}
+        </p>
         <PublicPackView pack={pack} slug={slug} />
+        <Link href="/create" className="action mt-6">{t('Make your own stickers', '製作自己的貼圖', '自分のスタンプを作る')}</Link>
       </main>
-    </div>
+    </>
   )
 }

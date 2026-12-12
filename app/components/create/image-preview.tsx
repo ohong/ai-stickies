@@ -1,58 +1,23 @@
 'use client'
 
 import Image from 'next/image'
-import { X, FileImage } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useState } from 'react'
+import { Icon } from '../brand'
+import { useLocale } from '../locale-provider'
 
-interface ImagePreviewProps {
-  imageUrl: string
-  filename: string
-  size: number
-  onRemove: () => void
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-export function ImagePreview({
-  imageUrl,
-  filename,
-  size,
-  onRemove,
-}: ImagePreviewProps) {
+export function ImagePreview({ url, filename, onChange }: { url: string; filename: string; onChange: () => void }) {
+  const { t } = useLocale()
+  const [failed, setFailed] = useState(false)
   return (
-    <div className="relative w-full rounded-xl overflow-hidden bg-secondary border border-border">
-      <div className="aspect-square relative">
-        <Image
-          src={imageUrl}
-          alt="Uploaded preview"
-          fill
-          unoptimized
-          className="object-cover"
-          sizes="(max-width: 768px) 100vw, 50vw"
-        />
-      </div>
-
-      <Button
-        variant="destructive"
-        size="icon"
-        onClick={onRemove}
-        className="absolute top-3 right-3 size-8 rounded-full shadow-md"
-        aria-label="Remove image"
-      >
-        <X className="size-4" />
-      </Button>
-
-      <div className="absolute bottom-0 left-0 right-0 p-3 bg-card/95 backdrop-blur-sm border-t border-border">
-        <div className="flex items-center gap-2 text-foreground">
-          <FileImage className="size-4 text-primary" />
-          <span className="text-sm font-medium truncate flex-1">{filename}</span>
-          <span className="text-xs text-muted-foreground tabular-nums">{formatFileSize(size)}</span>
-        </div>
-      </div>
+    <div className="chosen-photo">
+      {failed
+        ? <p className="text-destructive">{t('This photo could not be displayed. Try another one.', '無法顯示這張照片，請換一張。', 'この写真は表示できません。別の写真を選んでください。')}</p>
+        : <Image src={url} width={480} height={480} unoptimized onError={() => setFailed(true)}
+            alt={t('Your photo', '你的照片', '選んだ写真')} className="object-contain" />}
+      <span className="max-w-full truncate text-sm text-muted-foreground">{filename}</span>
+      <button type="button" className="text-link" onClick={onChange}>
+        <Icon name="retry" size={19} /> {t('Change photo', '換一張照片', '写真を変える')}
+      </button>
     </div>
   )
 }

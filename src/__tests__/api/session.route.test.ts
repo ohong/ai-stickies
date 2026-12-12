@@ -83,7 +83,7 @@ describe('GET /api/session', () => {
     expect(response.status).toBe(200)
     expect(json.success).toBe(true)
     expect(json.data).toEqual({
-      signedIn: false, resetsAt: null,
+      signedIn: false, resetsAt: null, checkoutAvailable: expect.any(Boolean),
       sessionId: 'session-test-001',
       generationCount: 3,
       remainingGenerations: 7,

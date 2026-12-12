@@ -1,95 +1,25 @@
-import { PACK_PRICE } from "@/src/constants/pack-price";
+import { getLocale } from '@/src/lib/server-locale'
+import { Mascot } from '../brand'
 
-const features = [
-  {
-    step: "1",
-    title: "Upload a Selfie",
-    description:
-      "Just one clear photo to get started. Our AI analyzes your unique features to create your character.",
-    icon: (
-      <svg className="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-      </svg>
-    ),
-  },
-  {
-    step: "2",
-    title: "Choose Your Style",
-    description:
-      "Preview five styles for free and choose your favorite.",
-    icon: (
-      <svg className="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-      </svg>
-    ),
-  },
-  {
-    step: "3",
-    title: "Get Your Pack",
-    description:
-      `Buy 10 personalized stickers in your chosen style for ${PACK_PRICE}.`,
-    icon: (
-      <svg className="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
-      </svg>
-    ),
-  },
-  {
-    step: "4",
-    title: "Download & Share",
-    description:
-      "Download your stickers to send individually or export eight for LINE Creators Market.",
-    icon: (
-      <svg className="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-      </svg>
-    ),
-  },
-];
-
-export function Features() {
+export async function Features() {
+  const { t } = await getLocale()
+  const steps = [
+    ['photo', t('Pick a photo', '選一張照片', '写真を選ぶ'), t('Choose a clear picture of yourself or your pet.', '挑一張自己或毛小孩的正面照，臉越清楚越好。', '自分やペットの顔がはっきり写った写真を選びます。')],
+    ['draw', t('Find your style', '挑個喜歡的畫風', '絵柄を選ぶ'), t('Try five looks, from a tiny cartoon to a detailed portrait.', '從可愛Ｑ版到寫實風，免費試試五種不同畫風。', 'ちびキャラからリアルな似顔絵まで、5つの絵柄を試せます。')],
+    ['heart', t('Send a smile', '傳給 LINE 好友', 'LINEで送る'), t('Share the image with a friend or save it for the next family chat.', '直接分享圖片，也可以先存起來，下次在家庭群組裡用。', '画像として友だちに送ったり、保存して家族のグループで使ったりできます。')],
+  ] as const
   return (
-    <section id="features" className="py-16 md:py-24 bg-[#0CC755]">
-      <div className="max-w-6xl mx-auto px-4">
-        <div className="text-center mb-10 md:mb-16">
-          <span className="text-[#0CC755] font-bold text-xs md:text-sm uppercase tracking-widest bg-white px-3 py-1 rounded-full">
-            Process
-          </span>
-          <h2 className="mt-4 md:mt-6 text-2xl md:text-5xl font-black text-white text-balance">
-            Create stickers in minutes
-          </h2>
-          <p className="mt-3 md:mt-4 text-white/90 max-w-lg mx-auto text-sm md:text-lg text-pretty">
-            A simple 4-step process to turn your selfie into personalized stickers
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
-          {features.map((feature, index) => (
-            <div key={feature.step} className="relative">
-              {/* Connector Line (Desktop) */}
-              {index < features.length - 1 && (
-                <div className="hidden lg:block absolute top-8 left-1/2 w-full h-[2px] bg-white/20 -z-10" />
-              )}
-
-              <div className="flex flex-col items-center text-center">
-                {/* Step indicator */}
-                <div className="size-12 md:size-16 rounded-xl md:rounded-2xl bg-white text-[#0CC755] flex items-center justify-center shadow-sm mb-3 md:mb-6 [&_svg]:size-6 md:[&_svg]:size-8">
-                  {feature.icon}
-                </div>
-
-                <h3 className="text-base md:text-xl font-bold text-white mb-1.5 md:mb-3 text-balance">
-                  {feature.title}
-                </h3>
-                <p className="text-white/80 leading-relaxed text-xs md:text-base text-pretty">
-                  {feature.description}
-                </p>
-
-                <span className="mt-2 md:mt-4 text-[10px] md:text-xs font-bold text-white/40 uppercase tracking-wider tabular-nums">Step {feature.step}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+    <section id="features" className="guide">
+      <h2>{t('From photo to chat', '從照片到聊天室', '写真からトークへ')}</h2>
+      <ol>
+        {steps.map(([pose, title, body]) =>
+          <li key={pose}>
+            <Mascot pose={pose} size={122} />
+            <h3>{title}</h3>
+            <p>{body}</p>
+          </li>
+        )}
+      </ol>
     </section>
-  );
+  )
 }

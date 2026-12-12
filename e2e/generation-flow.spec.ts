@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { test, expect, Page } from '@playwright/test'
 
 const MOCK_GENERATION_ID = 'test-gen-id-12345'
@@ -8,35 +9,35 @@ const mockPreviews = [
     styleName: 'Chibi',
     fidelityLevel: 'chibi',
     description: 'Cute chibi style stickers',
-    previewUrl: 'https://test.supabase.co/storage/v1/object/public/stickers/previews/chibi.png',
+    previewUrl: '/art/previews/chibi.png',
   },
   {
     id: 'preview-2',
     styleName: 'Minimalist',
     fidelityLevel: 'minimalist',
     description: 'Clean minimalist style stickers',
-    previewUrl: 'https://test.supabase.co/storage/v1/object/public/stickers/previews/minimalist.png',
+    previewUrl: '/art/previews/minimalist.png',
   },
   {
     id: 'preview-3',
     styleName: 'Abstract',
     fidelityLevel: 'abstract',
     description: 'Artistic abstract style stickers',
-    previewUrl: 'https://test.supabase.co/storage/v1/object/public/stickers/previews/abstract.png',
+    previewUrl: '/art/previews/abstract.png',
   },
   {
     id: 'preview-4',
     styleName: 'High Fidelity',
     fidelityLevel: 'high-fidelity',
     description: 'Detailed high fidelity stickers',
-    previewUrl: 'https://test.supabase.co/storage/v1/object/public/stickers/previews/high-fidelity.png',
+    previewUrl: '/art/previews/high.png',
   },
   {
     id: 'preview-5',
     styleName: 'Retro',
     fidelityLevel: 'retro',
     description: 'Nostalgic retro style stickers',
-    previewUrl: 'https://test.supabase.co/storage/v1/object/public/stickers/previews/retro.png',
+    previewUrl: '/art/previews/stylized.png',
   },
 ]
 
@@ -90,8 +91,8 @@ test.describe('Choose a sticker style', () => {
 
   test('prompts the visitor to start over without a generation', async ({ page }) => {
     await page.goto('/create/styles')
-    await expect(page.getByRole('heading', { name: 'No generation ID provided' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Back to Create' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Start with a photo' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose a photo' })).toBeVisible()
   })
 
   test('shows five free previews and requires exactly one style for checkout', async ({ page }) => {
@@ -150,4 +151,90 @@ test.describe('Choose a sticker style', () => {
     await expect(page.getByRole('status')).toContainText('Checkout canceled')
     await expect(page.getByRole('radio', { name: 'Minimalist style' })).toBeChecked()
   })
+})
+
+
+test('sample captions are part of the PNG and clearing restores the original image', async ({ page }) => {
+  await page.goto('/create/styles?example=garden')
+  await expect(page.getByRole('radio')).toHaveCount(5)
+  await expect(page.getByRole('button', { name: /Buy 10 stickers/ })).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Chibi style' }).check()
+  await page.getByText('Add a message').click()
+  await page.getByRole('textbox', { name: 'Message' }).fill('晚安，明天見！')
+  await page.getByRole('radio', { name: 'Minimalist style' }).check()
+  await expect(page.getByText('Edit message')).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Chibi style' }).check()
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('晚安，明天見！')
+  const save = page.getByRole('button', { name: 'Save image' })
+  const captioned = page.waitForEvent('download')
+  await save.click()
+  const file = await (await captioned).path()
+  const meta = await sharp(file).metadata()
+  expect([meta.format, meta.width, meta.height, meta.hasAlpha]).toEqual(['png', 370, 320, true])
+  const letters = await sharp(file).extract({ top: 275, left: 0, width: 370, height: 35 }).extractChannel('alpha').raw().toBuffer()
+  expect(letters.some(byte => byte > 200)).toBeTruthy()
+  await page.getByRole('button', { name: 'Clear message' }).click()
+  const original = page.waitForEvent('download')
+  await save.click()
+  const restored = await sharp(await (await original).path()).metadata()
+  expect([restored.width, restored.height]).toEqual([320, 320])
+})
+
+test('native share passes just the selected image, and cancel leaves Save available', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: (data: ShareData) => data.files?.length === 1 })
+    Object.defineProperty(navigator, 'share', {
+      value: async (data: ShareData) => {
+        const file = data.files?.[0]
+        document.body.dataset.shared = JSON.stringify({ fields: Object.keys(data), type: file?.type, name: file?.name, size: file?.size })
+        throw new DOMException('User canceled', 'AbortError')
+      },
+    })
+  })
+  await page.goto('/create/styles?example=garden')
+  await page.getByRole('radio', { name: 'Minimalist style' }).check()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  const shared = JSON.parse((await page.locator('body').getAttribute('data-shared'))!)
+  expect(shared).toMatchObject({ fields: ['files'], type: 'image/png', name: 'AI-Stickies-Minimalist.png' })
+  expect(shared.size).toBeGreaterThan(1000)
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
+  await expect(page.getByText('Sharing didn’t work.', { exact: false })).toHaveCount(0)
+})
+
+test('an embedded browser that blocks file sharing can still save a sticker', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: async () => {} })
+    Object.defineProperty(navigator, 'canShare', { value: () => { throw new Error('Unavailable') } })
+  })
+  await page.goto('/create/styles?example=garden')
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
+  const saved = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save image' }).click()
+  expect((await sharp(await (await saved).path()).metadata()).hasAlpha).toBe(true)
+  await expect(page.getByRole('link', { name: /open the image/i })).toHaveAttribute('href', /^blob:/)
+})
+
+test('the first preview stays usable while the others are drawing', async ({ page }) => {
+  await mockGenerationApi(page, {
+    generation: { id: MOCK_GENERATION_ID, status: 'processing' },
+    previews: [mockPreviews[0]],
+  })
+  await page.goto(`/create/styles?generationId=${MOCK_GENERATION_ID}`)
+  await expect(page.getByRole('status')).toContainText('1 of 5 ready')
+  await page.getByRole('radio', { name: 'Chibi style' }).check()
+  const saved = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save image' }).click()
+  expect((await saved).suggestedFilename()).toBe('AI-Stickies-Chibi.png')
+})
+
+test('a paid pack in progress never blocks completed previews', async ({ page }) => {
+  await mockGenerationApi(page, {
+    generation: { id: MOCK_GENERATION_ID, status: 'processing', packStarted: true },
+    orders: [{ previewId: 'preview-1', purchaseStatus: 'paid', jobStatus: 'running' }],
+  })
+  await page.goto(`/create/styles?generationId=${MOCK_GENERATION_ID}&selected=preview-1`)
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'View your pack' })).toBeEnabled()
+  await expect(page.getByText('5 of 5 ready')).toHaveCount(0)
 })

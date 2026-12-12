@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef } from 'react'
 import type { Language, Provider, FidelityLevel } from '@/src/types/database'
-import { parseApiResponse } from '@/src/lib/utils/http'
+import { ApiError, parseApiResponse } from '@/src/lib/utils/http'
 
 export interface GeneratedPreview {
   id: string
@@ -35,7 +35,7 @@ interface GenerationState {
   currentStyle: string | null
 }
 
-export function useGeneration() {
+export function useGeneration(onLimit?: () => void) {
   const [state, setState] = useState<GenerationState>({
     isGenerating: false,
     generationId: null,
@@ -59,21 +59,6 @@ export function useGeneration() {
         progress: 0,
         currentStyle: 'Preparing...',
       })
-
-      // Simulate progress with decelerating curve
-      const progressInterval = setInterval(() => {
-        setState((prev) => {
-          if (prev.progress >= 95) return prev
-          const styles = ['High Fidelity', 'Stylized', 'Chibi', 'Abstract', 'Minimalist']
-          const styleIndex = Math.floor(prev.progress / 20)
-          const increment = Math.max((95 - prev.progress) * 0.08, 0.5)
-          return {
-            ...prev,
-            progress: Math.min(prev.progress + increment, 95),
-            currentStyle: styles[styleIndex] ?? 'Processing...',
-          }
-        })
-      }, 1000)
 
       try {
         const key = JSON.stringify([uploadId, options])
@@ -104,8 +89,6 @@ export function useGeneration() {
           }),
         })
 
-        clearInterval(progressInterval)
-
         const data = await parseApiResponse<GeneratePreviewsResponse>(
           response,
           'Generation failed'
@@ -126,8 +109,9 @@ export function useGeneration() {
         pending.current = null
         return data
       } catch (err) {
-        clearInterval(progressInterval)
-        const errorMessage = err instanceof Error ? err.message : 'Generation failed'
+        const exhausted = err instanceof ApiError && err.code === 'PREVIEW_LIMIT'
+        if (exhausted) onLimit?.()
+        const errorMessage = exhausted ? null : err instanceof Error ? err.message : 'Generation failed'
         setState((prev) => ({
           ...prev,
           isGenerating: false,
@@ -138,7 +122,7 @@ export function useGeneration() {
         return null
       }
     },
-    []
+    [onLimit]
   )
 
   const reset = useCallback(() => {

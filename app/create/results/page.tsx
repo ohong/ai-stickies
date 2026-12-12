@@ -1,16 +1,18 @@
 'use client'
 
 import { useEffect, useState, Suspense } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Download, Sparkles, Store, Loader2, History } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Icon, Mascot } from '@/app/components/brand'
+import { useLocale } from '@/app/components/locale-provider'
+import { emailSignInMode } from '@/src/lib/config'
+import { styleLabel } from '@/src/lib/locale'
 import { Progress } from '@/components/ui/progress'
 import { useDownload } from '@/src/hooks/use-download'
 import { parseApiResponse } from '@/src/lib/utils/http'
 import { StickerPackCard, StickerPackCardSkeleton } from '@/src/components/results/sticker-pack-card'
 import { StickerModal } from '@/src/components/results/sticker-modal'
-import { DownloadAllButton } from '@/src/components/results/download-buttons'
+import { ArchiveFallback, DownloadAllButton } from '@/src/components/results/download-buttons'
 import { MarketplaceExportModal } from '@/src/components/results/marketplace-export-modal'
 import { PlatformExportModal } from '@/src/components/results/platform-export-modal'
 import { Confetti } from '@/src/components/results/confetti'
@@ -23,6 +25,7 @@ interface StickerData {
   sequenceNumber: number
   imageUrl: string
   emotion: string | null
+  editable?: boolean
   hasText: boolean
   textContent: string | null
 }
@@ -49,15 +52,14 @@ interface ResultsData {
 }
 
 function ResultsContent() {
-  const router = useRouter()
+  const { t, locale } = useLocale()
   const searchParams = useSearchParams()
   const generationId = searchParams.get('generationId')
   const selectedPreview = searchParams.get('selected')
-  const checkoutReturned = searchParams.get('checkout') === 'success'
 
   const [revision, refreshResults] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<'retry' | 'load' | 'previews' | 'auth' | null>(null)
   const [resultsData, setResultsData] = useState<ResultsData | null>(null)
   const [retryError, setRetryError] = useState('')
   const [retrying, setRetrying] = useState(false)
@@ -72,11 +74,11 @@ function ResultsContent() {
 
   const {
     isDownloading,
+    archive,
     downloadError,
     currentDownload,
     downloadPack,
     downloadAll,
-    downloadSingleSticker,
     downloadMarketplaceZip,
     downloadPlatformExport,
     clearError,
@@ -85,35 +87,60 @@ function ResultsContent() {
   useEffect(() => {
     if (!generationId) return
 
-    let isMounted = true
+    const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     const paymentPollUntil = Date.now() + 60_000
+    const signedImages = new Map<string, string>()
 
     async function fetchResults() {
       let shouldRetry = true
       try {
-        const response = await fetch(`/api/generations/${generationId}/results`)
+        const response = await fetch(`/api/generations/${encodeURIComponent(generationId!)}/results`, { signal: controller.signal })
         shouldRetry = response.status === 429 || response.status >= 500
+        if (response.status === 401 || response.status === 403) {
+          if (controller.signal.aborted) return
+          setResultsData(null)
+          setError('auth')
+          return
+        }
+        if (response.status === 404) {
+          const payload = await response.json().catch(() => null)
+          if (controller.signal.aborted) return
+          setResultsData(null)
+          setError(payload?.code === 'NO_PACKS' ? 'previews' : 'load')
+          return
+        }
         const data = await parseApiResponse<ResultsData>(
           response,
           'Failed to load results'
         )
-        if (!isMounted) return
+        if (controller.signal.aborted) return
+        // A fresh signature for the same file must not restart a slow share download.
+        // A manual refresh recreates the map to recover from expired links.
+        for (const pack of data.packs) {
+          for (const sticker of pack.stickers) {
+            const path = sticker.imageUrl.split('?')[0]
+            const current = signedImages.get(path)
+            if (current) sticker.imageUrl = current
+            else signedImages.set(path, sticker.imageUrl)
+          }
+        }
         setResultsData(data)
         setError(null)
 
-        const confirming = checkoutReturned && data.orders?.some(order =>
-          order.previewId === selectedPreview && order.purchaseStatus === 'pending')
+        const confirming = data.orders?.some(order =>
+          order.purchaseStatus === 'pending' || order.purchaseStatus === 'unknown')
         if ((confirming && Date.now() < paymentPollUntil) || data.repairPending || data.status === 'processing' || data.status === 'pending' ||
           data.orders?.some(order => order.jobStatus === 'queued' || order.jobStatus === 'running')) {
-          timer = setTimeout(fetchResults,2500)
+          timer = setTimeout(fetchResults, 2500)
         }
-      } catch (err) {
-        if (!isMounted) return
-        setError(err instanceof Error ? err.message : 'Failed to load')
+      } catch {
+        if (controller.signal.aborted) return
+        if (!shouldRetry) setResultsData(null)
+        setError(shouldRetry ? 'retry' : 'load')
         if (shouldRetry) timer = setTimeout(fetchResults, 5000)
       } finally {
-        if (isMounted) {
+        if (!controller.signal.aborted) {
           setIsLoading(false)
         }
       }
@@ -122,10 +149,10 @@ function ResultsContent() {
     fetchResults()
 
     return () => {
-      isMounted = false
+      controller.abort()
       clearTimeout(timer)
     }
-  }, [checkoutReturned, generationId, revision, selectedPreview])
+  }, [generationId, revision])
 
   async function retryPack(previewId: string) {
     setRetryError('')
@@ -138,8 +165,8 @@ function ResultsContent() {
       })
       await parseApiResponse(response, 'Could not restart your pack')
       refreshResults(value => value + 1)
-    } catch (cause) {
-      setRetryError(cause instanceof Error ? cause.message : 'Could not restart your pack')
+    } catch {
+      setRetryError(previewId)
     } finally {
       setRetrying(false)
     }
@@ -148,10 +175,6 @@ function ResultsContent() {
   const handleStickerClick = (sticker: StickerData) => {
     setSelectedStickerId(sticker.id)
     setIsStickerModalOpen(true)
-  }
-
-  const handleDownloadPack = async (packId: string, packName: string) => {
-    await downloadPack(packId, packName)
   }
 
   const handleDownloadAll = async () => {
@@ -193,71 +216,71 @@ function ResultsContent() {
     setIsPlatformModalOpen(true)
   }
 
+
   if (isLoading && generationId) {
     return (
-      <div className="min-h-dvh bg-background">
-        <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-sm border-b border-border">
-          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between h-14 sm:h-16">
-              <Link href="/" className="flex items-center gap-2">
-                <div className="size-7 rounded-lg bg-primary flex items-center justify-center">
-                  <svg className="size-4 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <span className="font-bold text-foreground">AI Stickies</span>
-              </Link>
-              <Link href="/history" className="text-sm text-muted-foreground hover:underline">History</Link>
-            </div>
-          </div>
-        </header>
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-12">
-          <div className="text-center mb-8">
-            <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-3 text-balance">
-              Loading Your Stickers...
-            </h1>
-          </div>
-          <div className="space-y-6">
-            <StickerPackCardSkeleton />
-            <StickerPackCardSkeleton />
-          </div>
-        </main>
-      </div>
+      <main id="main-content" className="studio results">
+        <h1 className="mb-6">{t('Loading your stickers…', '正在載入貼圖…', 'スタンプを読み込んでいます…')}</h1>
+        <StickerPackCardSkeleton />
+      </main>
     )
   }
 
-  if (!resultsData) {
+  if (generationId && error === 'auth') {
+    if (emailSignInMode() === 'off') return (
+      <main id="main-content" className="studio">
+        <Mascot pose="letter" className="mb-5" />
+        <h1>{t('Sign-in is temporarily unavailable', '目前暫時無法登入', '現在ログインできません')}</h1>
+        <p className="lead">{t('Try again later or contact support using your payment receipt. Please don’t pay again.', '請稍後再試，或透過付款收據上的聯絡方式詢問客服。請勿重複付款。', 'しばらくしてからもう一度お試しいただくか、領収書の連絡先にお問い合わせください。再度の決済は不要です。')}</p>
+        <Link className="action" href="/history">{t('My stickers', '我的貼圖', 'マイスタンプ')}</Link>
+      </main>
+    )
+    const next = `/create/results?${searchParams.toString()}`
     return (
-      <div className="min-h-dvh bg-background flex flex-col items-center justify-center px-4">
-        <div className="text-center max-w-md">
-          <div className="size-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
-            <span className="text-2xl text-destructive">!</span>
-          </div>
-          <h2 className="text-xl font-semibold text-foreground mb-2">
-            {!generationId ? 'No generation ID provided' : error || 'Results not found'}
-          </h2>
-          <p className="text-muted-foreground mb-6">
-            The generation may have expired or there was an error loading it.
-          </p>
-          <Button onClick={() => router.push('/create')}>
-            <ArrowLeft className="size-4 mr-2" />
-            Back to Create
-          </Button>
-        </div>
-      </div>
+      <main id="main-content" className="studio">
+        <Mascot pose="letter" className="mb-5" />
+        <h1>{t('Sign in to open your pack', '請登入查看貼圖組', 'ログインしてセットを開く')}</h1>
+        <p className="lead">{t('Use the email you used to buy your stickers.', '請使用購買貼圖時的電子郵件信箱。', '購入時のメールアドレスを使ってください。')}</p>
+        <Link className="action" href={`/login?next=${encodeURIComponent(next)}`}>{t('Sign in', '登入', 'ログイン')}</Link>
+      </main>
+    )
+  }
+
+  if (generationId && error === 'previews') {
+    return (
+      <main id="main-content" className="studio">
+        <Mascot pose="heart" className="mb-5" />
+        <h1>{t('Your previews are ready', '預覽圖做好了', 'プレビューができました')}</h1>
+        <Link className="action mt-6" href={`/create/styles?${new URLSearchParams({ generationId })}`}>
+          {t('Return to previews', '返回預覽', 'プレビューに戻る')}
+        </Link>
+      </main>
+    )
+  }
+
+  if (!resultsData || !generationId) {
+    return (
+      <main id="main-content" className="studio">
+        <Mascot pose="letter" className="mb-4" />
+        <h1 role="status">{error === 'retry'
+          ? t('Reconnecting…', '正在重新連線…', '再接続中…')
+          : t('Results not found', '找不到貼圖', 'スタンプが見つかりません')}</h1>
+        <p className="lead">{t('Open My stickers on the device you used to make them.', '請用原本製作貼圖的裝置打開「我的貼圖」。', '作成した端末で「マイスタンプ」を開いてください。')}</p>
+        <Link className="action" href="/history">{t('My stickers', '我的貼圖', 'マイスタンプ')}</Link>
+        {generationId && <div><button className="text-link mt-5" onClick={() => refreshResults(value => value + 1)}>{t('Try again', '再試一次', 'もう一度試す')}</button></div>}
+      </main>
     )
   }
 
   const { packs, status, totalStickersPerPack, orders = [] } = resultsData
-  const confirming = checkoutReturned && orders.some(order =>
-    order.previewId === selectedPreview && order.purchaseStatus === 'pending')
+  const confirming = orders.some(order => order.purchaseStatus === 'pending')
+  const paymentUnknown = orders.some(order => order.purchaseStatus === 'unknown')
+  const unfinished = orders.filter(order => order.purchaseStatus === 'open' || order.purchaseStatus === 'unpaid')
   const failedOrders = orders.filter(order => order.purchaseStatus === 'paid' && order.jobStatus === 'failed')
   const readyPacks = packs.filter(p => p.ready)
   const totalStickers = packs.reduce((sum, pack) => sum + pack.stickers.length, 0)
   const expectedStickers = Math.max((resultsData.expectedPacks ?? packs.length) * totalStickersPerPack, totalStickersPerPack)
-  const progressValue = status === 'completed'
-    ? 100
-    : Math.min(100, Math.round((totalStickers / expectedStickers) * 100))
+  const progressValue = Math.min(100, Math.round((totalStickers / expectedStickers) * 100))
   const isProcessing = status === 'processing' || status === 'pending' ||
     orders.some(order => order.jobStatus === 'queued' || order.jobStatus === 'running')
 
@@ -265,240 +288,160 @@ function ResultsContent() {
   const selectedPackStickers = activePack?.stickers ?? []
   const currentStickerIndex = selectedPackStickers.findIndex(s => s.id === selectedStickerId)
   const selectedSticker = selectedPackStickers[currentStickerIndex] ?? null
+
+  const failed = !isProcessing && (status === 'failed' || failedOrders.length > 0)
+  const noPack = !readyPacks.length && !isProcessing && !confirming && !paymentUnknown && !failed
+  const previews = `/create/styles?${new URLSearchParams({
+    generationId, ...(selectedPreview && { selected: selectedPreview }),
+  })}`
+  const downloadMessage = downloadError
+    ? t('Download failed. Check your connection and try again.', '下載失敗。請確認網路連線後再試一次。', 'ダウンロードできません。接続を確認してもう一度お試しください。')
+    : null
+
+  let title = readyPacks.length === 1
+    ? t('Your sticker pack is ready', '你的貼圖做好了', 'スタンプができました')
+    : t('Your sticker packs are ready', '你的貼圖都做好了', 'スタンプができました')
+  let description = t(
+    `${readyPacks.length} pack${readyPacks.length === 1 ? '' : 's'} with ${totalStickers} stickers. Tap one to save or share it on LINE.`,
+    `共 ${readyPacks.length} 組、${totalStickers} 張貼圖。點一張就能儲存或用 LINE 分享。`,
+    `全${readyPacks.length}セット、計${totalStickers}枚。タップして保存したり、LINEで送ったりできます。`,
+  )
+  if (paymentUnknown) {
+    title = t('We couldn’t check your payment', '暫時無法查詢付款狀態', '決済状況を確認できません')
+    description = t('Check again here or return through My stickers before making another payment.', '請在這裡或「我的貼圖」重新查詢，確認後再付款。', '次の決済の前に、ここかマイスタンプからもう一度ご確認ください。')
+  } else if (confirming) {
+    title = t('Confirming your payment', '正在確認付款', 'お支払いを確認中です')
+    description = t('We’ll start as soon as Stripe confirms payment. No need to pay again.', 'Stripe 確認付款後就會開始製作。請勿重複付款。', 'Stripeで決済を確認したら作り始めます。再度お支払いする必要はありません。')
+  } else if (isProcessing) {
+    title = t('Making your stickers', '正在繪製貼圖', 'スタンプを描いています')
+    description = t('You can come back anytime through My stickers.', '隨時都能從「我的貼圖」回來查看。', 'いつでも「マイスタンプ」から確認できます。')
+  } else if (failed && readyPacks.length) {
+    title = t('Some stickers are ready', '部分貼圖已完成', '一部のスタンプが完成しました')
+    description = t('Your finished packs are ready to share. See below for the pack that needs attention.', '完成的貼圖組可以分享了。下方會顯示尚未完成的貼圖組。', '完成したセットは共有できます。未完成のセットは下でご確認ください。')
+  } else if (failed) {
+    title = t('Sticker pack generation failed', '貼圖組製作失敗', 'セットを作成できませんでした')
+    description = failedOrders.length
+      ? t('Your purchase is saved. You won’t be charged again.', '已保留購買紀錄，不會重複收費。', '購入履歴は保存されています。追加料金はかかりません。')
+      : t('We couldn’t finish this pack.', '這組貼圖沒能畫完。', 'このセットは完成しませんでした。')
+  } else if (noPack) {
+    title = t('Your previews are ready', '預覽圖做好了', 'プレビューができました')
+    description = t('There’s no completed pack for this photo yet.', '這張照片還沒有完成的貼圖組。', 'この写真で作成済みのセットはありません。')
+  }
+
   return (
-    <div className="min-h-dvh bg-background">
-      {status === 'completed' && readyPacks.length > 0 && !confirming && <Confetti />}
-
-      <header className="fixed top-0 left-0 right-0 z-40 bg-background/80 backdrop-blur-sm border-b border-border">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-14 sm:h-16">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="size-7 rounded-lg bg-primary flex items-center justify-center">
-                <svg className="size-4 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-              </div>
-              <span className="font-bold text-foreground">AI Stickies</span>
-            </Link>
-            <Link href="/history" className="text-sm text-muted-foreground hover:underline">History</Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-44 sm:pb-12">
-        <div className="text-center mb-6 sm:mb-8">
-          <span className="text-primary font-medium text-xs sm:text-sm uppercase tracking-widest">
-            {confirming ? 'Payment' : isProcessing ? 'Generating' : status === 'failed' ? 'Needs attention' : 'Complete'}
-          </span>
-          <h1 className="mt-1 sm:mt-2 text-2xl sm:text-3xl md:text-4xl font-bold text-foreground mb-2 sm:mb-3 text-balance">
-            {confirming
-              ? 'Confirming your payment'
-              : isProcessing
-              ? 'Making your stickers'
-              : status === 'failed'
-                ? 'Sticker Pack Generation Failed'
-                : readyPacks.length === 1 ? 'Your Sticker Pack Is Ready' : 'Your Sticker Packs Are Ready'}
-          </h1>
-          <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto text-pretty">
-            {confirming
-              ? 'Your pack will start when Stripe confirms your payment.'
-              : isProcessing
-              ? `${totalStickers} sticker${totalStickers !== 1 ? 's' : ''} finished so far. You can refresh this page safely.`
-              : status === 'failed'
-                ? (failedOrders.length ? 'Your purchase is saved.' : 'We couldn’t finish this pack.')
-                : `${packs.length} pack${packs.length !== 1 ? 's' : ''} with ${totalStickers} stickers generated.`}
-          </p>
-        </div>
-
-        {confirming && generationId && (
-          <div className="mb-5 flex flex-wrap justify-center gap-3">
-            <Button variant="outline" onClick={() => refreshResults(value => value + 1)}>Check payment status</Button>
-            <Button asChild variant="ghost">
-              <Link href={`/create/styles?${new URLSearchParams({ generationId, selected: selectedPreview ?? '' })}`}>Return to previews</Link>
-            </Button>
-          </div>
-        )}
-
-        {isProcessing && (
-          <div className="mb-5 rounded-xl border border-border bg-card p-4">
-            <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-              <span className="font-medium text-foreground">Sticker progress</span>
-              <span className="text-muted-foreground">{progressValue}%</span>
-            </div>
-            <Progress value={progressValue} />
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {packs.length > 0 ? packs.map((pack) => (
-                <div key={pack.id} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                  <span className="font-medium text-foreground">{pack.styleName}</span>
-                  <span className="text-muted-foreground">
-                    {pack.stickersCompleted}/{totalStickersPerPack}
-                  </span>
-                </div>
-              )) : (
-                <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-                  Preparing your stickers...
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {error && <p role="status">Reconnecting to get the latest results.</p>}
-        {resultsData.errors.length > 0 && (
-          <div className="mb-4 sm:mb-6 rounded-xl border border-destructive/20 bg-destructive/10 p-3 sm:p-4">
-            <p className="text-sm font-medium text-destructive">Some stickers need another try</p>
-            <ul className="mt-2 space-y-1 text-sm text-destructive/90">
-              {resultsData.errors.map((message) => (
-                <li key={message}>{message}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {failedOrders.map(order => (
-          <section key={order.orderId} className="mb-4 rounded-xl border border-border bg-card p-4">
-            <h2 className="font-semibold">{order.styleName} pack needs another try</h2>
-            {order.canRetry && (
-              <Button className="mt-3" onClick={() => retryPack(order.previewId)} disabled={retrying}>
-                {retrying ? 'Restarting...' : 'Retry purchased pack'}
-              </Button>
-            )}
-            <p className="mt-3 text-sm text-muted-foreground">
-              If you need help with this purchase, <a className="underline" href="https://github.com/ohong/ai-stickies/issues">contact the project</a> and include order {order.orderId}.
-            </p>
-            {retryError && <p role="alert" className="mt-2 text-sm text-destructive">{retryError}</p>}
-          </section>
-        ))}
-
-        {!failedOrders.length && resultsData.errors.length > 0 && generationId && (
-          <div className="mb-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Button size="lg" onClick={() => router.push(`/create/styles?generationId=${generationId}`)}>
-              <Sparkles className="size-4 mr-2" />
-              Try Again
-            </Button>
-            <Button variant="outline" size="lg" onClick={() => router.push('/create')}>
-              Create New Stickers
-            </Button>
-          </div>
-        )}
-
-        {downloadError && (
-          <div className="mb-4 sm:mb-6 p-3 sm:p-4 bg-destructive/10 border border-destructive/20 rounded-xl flex items-center justify-between">
-            <p className="text-sm text-destructive">{downloadError}</p>
-            <button onClick={clearError} className="text-destructive hover:text-destructive/80 text-sm font-medium ml-2 shrink-0">
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        <div className="space-y-4 sm:space-y-6 mb-6 sm:mb-8">
-          {packs.map((pack) => (
-            <div key={pack.id} className="space-y-2">
-              <StickerPackCard
-                packId={pack.id}
-                styleName={pack.styleName}
-                stickers={pack.stickers}
-                onStickerClick={handleStickerClick}
-                onDownload={pack.ready ? () => handleDownloadPack(pack.id, pack.styleName) : undefined}
-                isDownloading={isDownloading}
-                currentDownload={currentDownload}
-              />
-              {pack.repairStatus && <p role="status" className="text-sm">{pack.repairStatus === 'done' ? 'Sticker redrawn.' : pack.repairStatus === 'failed' ? 'Redraw failed. Your original sticker is available.' : 'Redrawing your sticker...'}</p>}
-              {pack.ready && <ShareButtons packId={pack.id} shareSlug={pack.shareSlug} packName={pack.styleName} />}
-            </div>
-          ))}
-        </div>
-
-        {/* Desktop action buttons */}
-        {!isProcessing && readyPacks.length > 0 && (
-        <div className="hidden sm:flex flex-col sm:flex-row items-center justify-center gap-4">
-          <DownloadAllButton
-            onDownload={handleDownloadAll}
-            isDownloading={isDownloading}
-            currentDownload={currentDownload}
-            packCount={readyPacks.length}
-          />
-
-          <Button variant="outline" size="lg" onClick={openPlatformExport} className="min-w-[200px]">
-            <Download className="size-4 mr-2" />
-            Export for...
-          </Button>
-
-          <Button variant="outline" size="lg" onClick={openMarketplace} className="min-w-[200px]">
-            <Store className="size-4 mr-2" />
-            LINE Marketplace
-          </Button>
-        </div>
-        )}
-
-        <div className="hidden sm:flex justify-center gap-4 mt-6">
-          <Button variant="ghost" onClick={() => router.push('/create')}>
-            <Sparkles className="size-4 mr-2" />
-            Create More Stickers
-          </Button>
-          <Button variant="ghost" onClick={() => router.push('/history')}>
-            <History className="size-4 mr-2" />
-            View History
-          </Button>
-        </div>
-      </main>
-
-      {/* Mobile sticky bottom bar */}
-      {!isProcessing && readyPacks.length > 0 && (
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-sm border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
-        <div className="flex gap-2">
-          <DownloadAllButton
-            onDownload={handleDownloadAll}
-            isDownloading={isDownloading}
-            currentDownload={currentDownload}
-            packCount={readyPacks.length}
-          />
-          <Button variant="outline" aria-label="Export for a messaging platform" onClick={openPlatformExport} className="shrink-0">
-            <Download className="size-4" />
-          </Button>
-          <Button variant="outline" aria-label="LINE Marketplace" onClick={openMarketplace} className="shrink-0">
-            <Store className="size-4" />
-          </Button>
-        </div>
-        <div className="flex justify-center gap-3 mt-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => router.push('/create')}
-            className="text-xs h-8"
-            aria-label="Create more stickers"
-          >
-            <Sparkles className="size-3 mr-1" />
-            Create More
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => router.push('/history')}
-            className="text-xs h-8"
-            aria-label="View history"
-          >
-            <History className="size-3 mr-1" />
-            History
-          </Button>
-        </div>
+    <main id="main-content" className="studio results">
+      {readyPacks.length > 0 && !confirming && !paymentUnknown && !isProcessing && !failed && <Confetti />}
+      <div aria-live="polite">
+        <Mascot pose={confirming || isProcessing ? 'draw' : failed ? 'letter' : 'heart'} size={94} className="mb-4" />
+        <h1>{title}</h1>
+        <p className="lead">{description}</p>
       </div>
-      )}
+      {(confirming || paymentUnknown || (noPack && !unfinished.length)) && <div className="results-actions">
+        {(confirming || paymentUnknown) && <button className="quiet-action" onClick={() => refreshResults(value => value + 1)}>
+          {t('Check payment status', '查看付款狀態', '決済状況を確認')}
+        </button>}
+        <Link className="text-link" href={previews}>{t('Return to previews', '返回預覽', 'プレビューに戻る')}</Link>
+      </div>}
+      {isProcessing && <div className="max-w-md mx-auto mb-6">
+        <p role="status" className="tabular-nums mb-2">{t(`${totalStickers} of ${expectedStickers} finished`, `已完成 ${totalStickers} / ${expectedStickers} 張`, `${expectedStickers}枚中${totalStickers}枚完成`)}</p>
+        <Progress value={progressValue} aria-label={t('Sticker progress', '貼圖進度', '作成状況')} />
+      </div>}
+      {error && <p role="status" className="notice">{error === 'retry'
+        ? t('Reconnecting to get the latest results.', '正在重新連線，取得最新貼圖。', '最新の結果を取得するため再接続しています。')
+        : t('Couldn’t load updates. Refresh the page.', '無法取得最新貼圖，請重新整理頁面。', '更新できません。ページを再読み込みしてください。')}</p>}
 
-      <StickerModal key={selectedSticker?.id}
+      {unfinished.map(order => (
+        <div key={order.orderId} className="mb-4 rounded-2xl border bg-card p-5">
+          <p>{styleLabel(t, order.styleName)} · {order.purchaseStatus === 'open'
+            ? t('Checkout is still open.', '尚未完成結帳。', 'お支払いはまだ完了していません。')
+            : t('Payment wasn’t completed.', '這筆付款沒有完成。', '決済は完了しませんでした。')}</p>
+          <Link className="text-link" href={`/create/styles?${new URLSearchParams({ generationId, selected: order.previewId })}`}>
+            {t('Review your selection', '查看選擇的畫風', '選んだ絵柄を確認')}
+          </Link>
+        </div>
+      ))}
+      {failedOrders.map(order => {
+        const style = styleLabel(t, order.styleName)
+        return (
+          <section key={order.orderId} className="mb-4 rounded-2xl border bg-card p-5">
+            <h2 className="mb-4 text-xl">{t(`${style} pack needs another try`, `「${style}」貼圖組需要重試`, `「${style}」のセットをもう一度お試しください`)}</h2>
+            {order.canRetry && <button className="action" onClick={() => retryPack(order.previewId)} disabled={retrying}>
+              {retrying ? t('Restarting…', '重新製作中…', '再開しています…') : t('Retry purchased pack', '重新製作已購買的貼圖組', '購入したセットを再作成')}
+            </button>}
+            <p className="mt-4 break-words">
+              {order.supportEmail ? <a className="text-link"
+                href={`mailto:${order.supportEmail}?subject=${encodeURIComponent(`AI Stickies · ${order.orderId}`)}`}>
+                {t('Email support about this pack', '寄信給客服', 'サポートにメールする')}
+              </a> : t('Use the contact on your payment receipt for help.', '如需協助，請使用付款收據上的聯絡方式。', 'お支払いの領収書に記載の連絡先までお問い合わせください。')}
+              <br />{t('Order', '訂單編號', '注文番号')} {order.orderId}
+            </p>
+            {retryError === order.previewId && <p role="alert">{t('Couldn’t restart the pack. Check My stickers before retrying.', '無法重新製作，請先查看「我的貼圖」。', '再作成できませんでした。「マイスタンプ」をご確認ください。')}</p>}
+          </section>
+        )
+      })}
+      {!failedOrders.length && (failed || resultsData.errors.length > 0) && (
+        <Link className="quiet-action mb-5" href={previews}><Icon name="retry" />{t('Try again', '再試一次', 'もう一度試す')}</Link>
+      )}
+      {downloadMessage && !isPlatformModalOpen && !isMarketplaceModalOpen && <div role="alert" className="notice">
+        {downloadMessage} <button onClick={clearError} className="text-link">{t('Dismiss', '關閉', '閉じる')}</button>
+      </div>}
+      {packs.map(pack => (
+        <div key={pack.id} className="mb-6 text-left">
+          <StickerPackCard
+            styleName={pack.styleName}
+            stickers={pack.stickers}
+            onStickerClick={handleStickerClick}
+            onDownload={pack.ready ? () => downloadPack(pack.id, pack.styleName) : undefined}
+            isDownloading={isDownloading}
+            currentDownload={currentDownload}
+          />
+          {pack.repairStatus && <p role="status" className="mt-2">
+            {pack.repairStatus === 'done'
+              ? t('Sticker redrawn.', '貼圖已重畫。', '描き直しました。')
+              : pack.repairStatus === 'failed'
+                ? t('Redraw failed. Your original sticker is available.', '重畫失敗，原圖仍可使用。', '描き直せませんでした。元のスタンプをお使いいただけます。')
+                : t('Redrawing your sticker…', '正在重畫貼圖…', 'スタンプを描き直しています…')}
+          </p>}
+          {pack.ready && <ShareButtons packId={pack.id} shareSlug={pack.shareSlug} packName={pack.styleName}
+            onChange={shareSlug => {
+              setResultsData(prev => prev && ({
+                ...prev, packs: prev.packs.map(row => row.id === pack.id ? { ...row, shareSlug } : row),
+              }))
+              refreshResults(value => value + 1)
+            }} />}
+        </div>
+      ))}
+      {readyPacks.length > 0 && !isProcessing && (
+        <div className="results-actions">
+          {readyPacks.length > 1 && <DownloadAllButton onDownload={handleDownloadAll} isDownloading={isDownloading} currentDownload={currentDownload} packCount={readyPacks.length} />}
+          <button className="quiet-action" onClick={openPlatformExport} disabled={isDownloading}>
+            {t('Export for other apps', '匯出至其他應用程式', '他のアプリ用に書き出す')}
+          </button>
+          <button className="quiet-action" onClick={openMarketplace} disabled={isDownloading}>
+            {t('LINE Marketplace', 'LINE 原創市集', 'LINE Creators Market')}
+          </button>
+        </div>
+      )}
+      {archive && <ArchiveFallback archive={archive} />}
+      <nav className="results-actions">
+        <Link href="/create?new=1" className="text-link"><Icon name="photo" />{t('Create more stickers', '再做一組貼圖', 'もっと作る')}</Link>
+        <Link href="/history" className="text-link"><Icon name="album" />{t('View history', '查看紀錄', '履歴を見る')}</Link>
+      </nav>
+
+      <StickerModal key={selectedSticker?.id} published={!!activePack?.shareSlug}
         onRedraw={selectedSticker && activePack?.ready && !activePack.repairStatus ? async instruction => {
           const response = await fetch(`/api/packs/${activePack.id}/stickers/${selectedSticker.id}`, {
-            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instruction})
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instruction })
           })
-          await parseApiResponse(response,'Could not start redraw')
+          await parseApiResponse(response, 'Could not start redraw')
           setIsStickerModalOpen(false)
-          refreshResults(v => v+1)
+          refreshResults(v => v + 1)
         } : undefined}
-        onCaption={activePack && selectedSticker ? async caption => {
+        onCaption={activePack?.ready && !resultsData.repairPending && selectedSticker ? async caption => {
           const response = await fetch(`/api/packs/${activePack.id}/stickers/${selectedSticker.id}`, {
-            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({caption})
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caption, language: locale })
           })
-          const update = await parseApiResponse<Pick<StickerData,'imageUrl'|'textContent'|'hasText'>>(response,'Could not save caption')
+          const update = await parseApiResponse<Pick<StickerData,'imageUrl' | 'textContent' | 'hasText'>>(response, 'Could not save caption')
           setResultsData(prev => prev && ({
             ...prev,
             packs: prev.packs.map(pack => pack.id === activePack.id ? {
@@ -508,21 +451,20 @@ function ResultsContent() {
           }))
           refreshResults(value => value + 1)
         } : undefined}
+        onRefresh={() => refreshResults(value => value + 1)}
         isOpen={isStickerModalOpen}
         onClose={() => setIsStickerModalOpen(false)}
         sticker={selectedSticker}
         stickers={selectedPackStickers}
         currentIndex={currentStickerIndex}
         onNavigate={index => setSelectedStickerId(selectedPackStickers[index].id)}
-        onDownload={downloadSingleSticker}
-        isDownloading={isDownloading}
       />
 
       {isMarketplaceModalOpen && readyPacks.length > 0 && <MarketplaceExportModal packs={readyPacks} initialPackId={linePackId}
         onClose={() => setIsMarketplaceModalOpen(false)}
         onExport={handleMarketplaceExport}
         busy={isDownloading}
-        error={downloadError}
+        error={downloadMessage}
       />}
 
       {isPlatformModalOpen && readyPacks.length > 0 && <PlatformExportModal packs={readyPacks}
@@ -531,27 +473,18 @@ function ResultsContent() {
         onExport={handlePlatformExport}
         isExporting={isDownloading && exportingPlatform !== null}
         exportingPlatform={exportingPlatform}
-        error={downloadError}
+        error={downloadMessage}
       />}
-    </div>
+
+    </main>
   )
 }
 
+function ResultsForGeneration() {
+  const params = useSearchParams()
+  return <ResultsContent key={params.get('generationId')} />
+}
+
 export default function ResultsPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-dvh bg-background flex items-center justify-center">
-          <div className="text-center">
-            <div className="size-16 rounded-full bg-secondary flex items-center justify-center mx-auto mb-4">
-              <Loader2 className="size-8 text-primary animate-spin" />
-            </div>
-            <p className="text-muted-foreground">Loading your stickers...</p>
-          </div>
-        </div>
-      }
-    >
-      <ResultsContent />
-    </Suspense>
-  )
+  return <Suspense><ResultsForGeneration /></Suspense>
 }

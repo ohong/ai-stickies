@@ -4,9 +4,8 @@
  */
 
 import { createAdminClient } from '../supabase/admin'
-import { getSignedUrl } from '../utils/storage'
+import { validate as isUuid } from 'uuid'
 import { storageConfig } from '../config'
-import type { Sticker } from '../../types/database'
 
 export interface PackWithStickers {
   id: string
@@ -108,30 +107,45 @@ export async function getPackBySlug(
 
   const { data: pack, error } = await supabase
     .from('sticker_packs')
-    .select('id,style_name,view_count,stickers(id,emotion,storage_path,sequence_number)')
-    .eq('ready',true)
+    .select('id,style_name,view_count,stickers(id,emotion,sequence_number)')
+    .eq('ready', true)
     .eq('share_slug', slug)
     .eq('is_public', true)
-    .single()
+    .maybeSingle()
 
-  if (error || !pack) {
-    return null
-  }
-
-  const stickers = await Promise.all((pack.stickers as Sticker[])
+  if (error) throw error
+  if (!pack) return null
+  const stickers = pack.stickers
     .sort((a, b) => a.sequence_number - b.sequence_number)
-    .map(async (sticker) => ({
+    .map(sticker => ({
       id: sticker.id,
       emotion: sticker.emotion,
-      imageUrl: await getSignedUrl(
-        supabase,
-        storageConfig.stickerBucket,
-        sticker.storage_path,
-        60 * 60
-      ),
-    })))
+      imageUrl: publicStickerPath(slug, sticker.id),
+    }))
 
   return { id: pack.id, style_name: pack.style_name, view_count: pack.view_count, stickers }
+}
+
+export function publicStickerPath(slug: string, stickerId: string) {
+  return `/api/public/packs/${encodeURIComponent(slug)}/stickers/${stickerId}`
+}
+
+// Public viewers must lose access on unpublish, even if they still have an old image URL.
+export async function readPublicSticker(slug: string, stickerId: string): Promise<Blob | null> {
+  if (!isUuid(stickerId)) return null
+  const db = createAdminClient()
+  const { data } = await db.from('stickers')
+    .select('storage_path,sticker_packs!inner(id)')
+    .eq('id', stickerId)
+    .eq('sticker_packs.share_slug', slug)
+    .eq('sticker_packs.is_public', true)
+    .eq('sticker_packs.ready', true)
+    .maybeSingle()
+    .throwOnError()
+  if (!data) return null
+  const { data: image, error } = await db.storage.from(storageConfig.stickerBucket).download(data.storage_path)
+  if (error) throw error
+  return image
 }
 
 /**

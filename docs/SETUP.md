@@ -73,6 +73,12 @@ The Supabase project must be active. If `bun scripts/verify-setup.ts` reports th
 supabase projects list
 ```
 
+### Email sign-in
+
+Use the existing AI Stickies project. Configure a verified SMTP sender and set the site URL to `https://aistickies.com`. Allow the callback URL `https://aistickies.com/auth/callback` and its query string variant `https://aistickies.com/auth/callback?**` so a sign-in returns to the selected style. Use [the template](../supabase/templates/sign-in.html) for both new user confirmations and magic links. It includes a code to enter without leaving LINE’s browser.
+
+After verifying delivery, set `NEXT_PUBLIC_EMAIL_SIGN_IN=code` and rebuild. The `link` value supports a link-only template. A production build defaults to `off`, keeping sign-in and new sales unavailable while free sticker creation and existing order fulfillment continue. Development defaults to `link`.
+
 ### Local database
 
 Run `supabase start` from this checkout to apply the full migration chain to a local database. Use the local API URL and keys reported by `supabase status` when testing the app. The migrations create both private storage buckets.
@@ -102,12 +108,13 @@ bun run verify:local
 
 ### Configure the $9.99 pack purchase
 
-A customer chooses one preview and pays USD 9.99 for ten stickers in that style. A signed Stripe payment event releases that order for generation. The success redirect opens its results page.
+A customer chooses one preview and pays USD 9.99 for ten stickers in that style. The webhook and the order page can each confirm a paid Checkout Session. Both use the same database transaction to queue one job. A browser redirect alone never authorizes generation.
 
 1. Use the existing Side Projects Stripe account (`acct_1EIUJTIBnfILku1P`). Its live AI Stickies one-time price is `price_1UlONKIBnfILku1PiCnTkCau`. Use a corresponding sandbox price for local checkout tests.
 2. Point a Stripe webhook at `https://aistickies.com/api/stripe/webhook` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`.
 3. Set `STRIPE_STICKER_PACK_PRICE_ID`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in Vercel Production. Store the two secrets as sensitive values. For a restricted key, grant Checkout Sessions write and Payment Intents read so the app can resume checkout. The price verifier also reads Prices and Products. To import the existing live account with a managed credential, use [Stripe for Vercel](https://vercel.com/ohong-projects/~/integrations/stripe).
-4. Set `CRON_SECRET` for scheduled worker recovery and cleanup. Redeploy to load the settings. Run `VERCEL_ENV=production bun run verify:payments` to verify the live price. Workers recover unattended jobs every five minutes. Cleanup runs daily.
+4. Set `STRIPE_SUPPORT_EMAIL` to the account’s customer support address. Only signed-in buyers with a failed order see a link to it. The buyer reviews and sends the request in their email app.
+5. Set `CRON_SECRET` for scheduled worker recovery and cleanup. Redeploy to load the settings. Run `VERCEL_ENV=production bun run verify:payments` to verify the live price. Workers recover unattended jobs every five minutes. Cleanup runs daily.
 
 Use the local Supabase Docker stack and Stripe sandbox for test purchases. Production uses the existing AI Stickies Supabase project (`gyzryqugrswegbtrokzi`).
 
@@ -164,21 +171,17 @@ Check that the Stripe key, price and webhook secret all belong to the same accou
 
 ## Testing the Full Flow
 
-1. Navigate to `/create`
-2. Upload a selfie photo (< 10MB)
-3. Fill in:
-   - Style: "anime style, vibrant colors"
-   - Context: "software engineer who loves coffee"
-   - Language: English
-4. Click "Generate Previews" (takes ~30 seconds)
-5. Choose one of the five previews
-6. Sign in and complete the $9.99 Stripe checkout
-7. View the ten finished stickers and download the pack
+1. Open `/en`, `/zh-TW` or `/ja`. Choose **Make your stickers**.
+2. Choose **Try this photo instead** to test real sample previews without using the image provider. Pick a style, add a message and save the PNG. On a phone with file sharing, choose **Share** and then LINE.
+3. To test generation, open `/create?new=1`, upload a photo and choose **Preview my stickers**. This submits up to five paid provider requests.
+4. Reopen **My stickers** in the same browser. Check the preview and its thumbnail.
+5. With sign-in and Stripe sandbox checkout configured, choose one style, sign in, pay the $9.99 test price and download the ten-sticker ZIP.
+6. To test publishing, use a disposable local pack. Unpublish it and check that its page, images and ZIP are unavailable in a new browser session.
 
 ## Next Steps
 
 - See `docs/BUILD_PLAN.md` for architecture details
-- See `docs/LINE_STICKER_SPECS.md` for LINE requirements
+- See `docs/LINE_SPECS.md` for LINE requirements
 - Check `docs/TESTING.md` for test scenarios
 
 ## Nano Banana 3

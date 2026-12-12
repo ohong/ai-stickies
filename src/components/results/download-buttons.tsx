@@ -1,74 +1,46 @@
 'use client'
 
-import { Download, Package, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/src/lib/utils/cn'
+import { Icon } from '@/app/components/brand'
+import { useLocale } from '@/app/components/locale-provider'
 
-interface DownloadPackButtonProps {
-  packName: string
-  onDownload: () => void
-  isDownloading?: boolean
-  currentDownload?: string | null
-  size?: 'default' | 'sm'
-}
+import type { ArchiveLink } from '@/src/hooks/use-download'
 
-export function DownloadPackButton({
-  packName,
-  onDownload,
-  isDownloading,
-  currentDownload,
-  size = 'default',
-}: DownloadPackButtonProps) {
-  const isThisDownloading = isDownloading && currentDownload === packName
-
+export function ArchiveFallback({ archive }: { archive: ArchiveLink }) {
+  const { t } = useLocale()
   return (
-    <Button
-      variant="outline"
-      size={size}
-      onClick={onDownload}
-      disabled={isDownloading}
-      className={cn(size === 'sm' && 'text-xs')}
-    >
-      {isThisDownloading ? (
-        <Loader2 className="size-4 mr-2 animate-spin" />
-      ) : (
-        <Download className="size-4 mr-2" />
-      )}
-      {isThisDownloading ? 'Downloading...' : 'Download Pack'}
-    </Button>
+    <p role="status" className="text-center">
+      {t('Didn’t download?', '沒有開始下載嗎？', 'ダウンロードが始まらない場合は、')}{' '}
+      <a className="text-link" {...archive}>{t('Save ZIP again', '再次下載 ZIP', 'ZIPをもう一度保存')}</a>
+    </p>
   )
 }
 
-interface DownloadAllButtonProps {
+interface DownloadProps {
   onDownload: () => void
   isDownloading?: boolean
   currentDownload?: string | null
-  packCount?: number
 }
 
-export function DownloadAllButton({
-  onDownload,
-  isDownloading,
-  currentDownload,
-  packCount = 0,
-}: DownloadAllButtonProps) {
-  const isThisDownloading = isDownloading && currentDownload === 'all packs'
-
+export function DownloadPackButton({ packName, onDownload, isDownloading, currentDownload }: DownloadProps & { packName: string }) {
+  const { t } = useLocale()
   return (
-    <Button
-      size="lg"
-      onClick={onDownload}
-      disabled={isDownloading || packCount === 0}
-      className="flex-1 sm:flex-none min-w-[200px] h-12 sm:h-10 shadow-md"
-    >
-      {isThisDownloading ? (
-        <Loader2 className="size-4 mr-2 animate-spin" />
-      ) : (
-        <Package className="size-4 mr-2" />
-      )}
-      {isThisDownloading
-        ? 'Preparing ZIP...'
-        : `Download All${packCount > 0 ? ` (${packCount} packs)` : ''}`}
-    </Button>
+    <button className="text-link" onClick={onDownload} disabled={isDownloading}>
+      <Icon name="download" size={19} />
+      {isDownloading && currentDownload === packName
+        ? t('Downloading…', '下載中…', 'ダウンロード中…')
+        : t('Download pack', '下載整組', 'セットを保存')}
+    </button>
+  )
+}
+
+export function DownloadAllButton({ onDownload, isDownloading, currentDownload, packCount }: DownloadProps & { packCount: number }) {
+  const { t } = useLocale()
+  return (
+    <button className="quiet-action" onClick={onDownload} disabled={isDownloading || packCount === 0}>
+      <Icon name="download" />
+      {isDownloading && currentDownload === 'all packs'
+        ? t('Preparing ZIP…', '打包中…', 'ZIPを作成中…')
+        : t(`Download all (${packCount} packs)`, `下載全部 ${packCount} 組`, `全${packCount}セットを保存`)}
+    </button>
   )
 }

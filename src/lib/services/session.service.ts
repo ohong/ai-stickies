@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { createAdminClient } from '@/src/lib/supabase/admin'
-import { getUser } from '@/src/lib/services/auth.service'
+import { validate as isUuid } from 'uuid'
+import { getUser, migrateAnonymousSession } from '@/src/lib/services/auth.service'
 import { sessionConfig } from '@/src/lib/config'
 import { SESSION_COOKIE_NAME, SESSION_MAX_AGE } from '@/src/lib/constants/session'
 import type { Session, Generation } from '@/src/types/database'
@@ -75,6 +76,13 @@ export async function readSessionCookie(): Promise<string | null> {
   return cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null
 }
 
+export async function attachGuestSession(userId: string) {
+  const source = await readSessionCookie()
+  if (!source || !isUuid(source)) return
+  const merged = await migrateAnonymousSession(source, userId)
+  if (merged) await setSessionCookie(merged)
+}
+
 export async function getSessionFromCookie(): Promise<Session | null> {
   const id = await readSessionCookie()
   if (!id) return null
@@ -98,7 +106,16 @@ export async function getOrCreateSession(): Promise<Session> {
   const user = await getUser()
 
   if (user) {
-    const session = await getSessionByUserId(user.id)
+    let session = await getSessionByUserId(user.id)
+    const source = await readSessionCookie()
+    if (source && source !== session?.id && isUuid(source)) {
+      // A code may have been accepted just before a transient guest merge failure.
+      const merged = await migrateAnonymousSession(source, user.id)
+      if (merged) {
+        session = await getSession(merged)
+        if (!session) throw new Error('Could not load merged session')
+      }
+    }
     if (session) {
       await touchSession(session.id)
       await setSessionCookie(session.id)
@@ -274,11 +291,15 @@ export async function getSessionHistory(sessionId: string): Promise<Generation[]
 export async function getSessionHistoryForActor(
   sessionId: string,
   userId?: string | null
-): Promise<(Generation & { sticker_packs: { ready: boolean }[] })[]> {
+): Promise<(Generation & {
+  sticker_packs: { ready: boolean }[]
+  sticker_pack_orders: { paid_at: string | null; stripe_session_id: string | null }[]
+  style_previews: { preview_storage_path: string; fidelity_level: string }[]
+})[]> {
   const supabase = createAdminClient()
   let query = supabase
     .from('generations')
-    .select('*, sticker_packs(ready)')
+    .select('*, sticker_packs(ready), sticker_pack_orders(paid_at, stripe_session_id), style_previews(preview_storage_path, fidelity_level)')
     .order('created_at', { ascending: false })
 
   if (userId) {

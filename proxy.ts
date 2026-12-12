@@ -1,8 +1,17 @@
 import { type NextRequest } from 'next/server'
+import { isLocale, localeCookie } from '@/src/lib/locale'
 import { updateSession } from '@/src/lib/supabase/middleware'
 
 export async function proxy(request: NextRequest) {
-  return await updateSession(request)
+  const language = request.nextUrl.pathname.slice(1)
+  if (!isLocale(language)) return updateSession(request)
+
+  request.cookies.set(localeCookie, language)
+  const response = await updateSession(request)
+  if (!request.headers.has('next-router-prefetch') && request.headers.get('purpose') !== 'prefetch') {
+    response.cookies.set(localeCookie, language, { path: '/', sameSite: 'lax', maxAge: 31_536_000 })
+  }
+  return response
 }
 
 export const config = {

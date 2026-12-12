@@ -1,123 +1,50 @@
 'use client'
 
-import { useCallback, useRef } from 'react'
-import { Upload, Image as ImageIcon } from 'lucide-react'
-import { Progress } from '@/components/ui/progress'
-import { cn } from '@/lib/utils'
+import { useRef, useState } from 'react'
 import { storageConfig } from '@/src/lib/config'
+import { Icon, Mascot } from '../brand'
+import { useLocale } from '../locale-provider'
 
-interface ImageUploaderProps {
+interface UploaderProps {
   onUpload: (file: File) => Promise<boolean>
   isUploading: boolean
-  uploadProgress: number
-  disabled?: boolean
+  disabled: boolean
 }
 
-export function ImageUploader({
-  onUpload,
-  isUploading,
-  uploadProgress,
-  disabled,
-}: ImageUploaderProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const handleDrop = useCallback(
-    async (e: React.DragEvent<HTMLDivElement>) => {
-      e.preventDefault()
-      if (disabled || isUploading) return
-
-      const file = e.dataTransfer.files[0]
-      if (file) {
-        await onUpload(file)
-      }
-    },
-    [onUpload, disabled, isUploading]
-  )
-
-  const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-  }, [])
-
-  const handleClick = useCallback(() => {
-    if (disabled || isUploading) return
-    inputRef.current?.click()
-  }, [disabled, isUploading])
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (disabled || isUploading) return
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault()
-        inputRef.current?.click()
-      }
-    },
-    [disabled, isUploading]
-  )
-
-  const handleFileChange = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0]
-      if (file) {
-        await onUpload(file)
-      }
-      if (inputRef.current) {
-        inputRef.current.value = ''
-      }
-    },
-    [onUpload]
-  )
-
-  const acceptTypes = storageConfig.allowedMimeTypes.join(',')
-
+export function ImageUploader({ onUpload, isUploading, disabled }: UploaderProps) {
+  const { t } = useLocale()
+  const input = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const busy = disabled || isUploading
+  const max = storageConfig.maxUploadSizeMb
   return (
-    <div
-      role="button"
-      tabIndex={disabled || isUploading ? -1 : 0}
-      aria-label="Upload photo. Drop file here or press Enter to browse"
-      aria-disabled={disabled || isUploading}
-      onDrop={handleDrop}
-      onDragOver={handleDragOver}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      className={cn(
-        'relative flex flex-col items-center justify-center',
-        'w-full py-8 sm:py-12 px-4 sm:px-6',
-        'border-2 border-dashed rounded-xl',
-        'cursor-pointer',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
-        disabled || isUploading
-          ? 'border-muted bg-muted/50 cursor-not-allowed'
-          : 'border-border bg-secondary/30 hover:border-primary hover:bg-secondary/60'
-      )}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        accept={acceptTypes}
-        onChange={handleFileChange}
-        className="hidden"
-        disabled={disabled || isUploading}
-      />
-
-      {isUploading ? (
-        <div className="flex flex-col items-center gap-3 w-full max-w-xs" aria-live="polite">
-          <Upload className="size-8 text-primary" aria-hidden="true" />
-          <p className="text-sm font-medium text-foreground">Uploading...</p>
-          <Progress value={uploadProgress} className="w-full" />
-          <p className="text-xs text-muted-foreground tabular-nums">{uploadProgress}%</p>
-        </div>
-      ) : (
-        <>
-          <ImageIcon className="size-8 sm:size-10 text-muted-foreground mb-2 sm:mb-3" aria-hidden="true" />
-          <p className="text-sm font-medium text-foreground mb-1">
-            <span className="sm:hidden">Tap to upload a photo</span>
-            <span className="hidden sm:inline">Drop your photo here</span>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            JPG, PNG, or WebP up to {storageConfig.maxUploadSizeMb}MB
-          </p>
-        </>
-      )}
+    <div className="uploader" data-dragging={dragging}
+      onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true) }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={e => {
+        e.preventDefault()
+        setDragging(false)
+        if (!busy && e.dataTransfer.files[0]) void onUpload(e.dataTransfer.files[0])
+      }}>
+      <input hidden ref={input} type="file"
+        accept={[...storageConfig.allowedMimeTypes, 'image/heic', 'image/heif'].join(',')}
+        disabled={busy}
+        onChange={e => {
+          const file = e.currentTarget.files?.[0]
+          e.currentTarget.value = ''
+          if (file) void onUpload(file)
+        }} />
+      <button type="button" disabled={busy} onClick={() => input.current?.click()}>
+        <Mascot pose="photo" size={144} className={isUploading ? 'painting' : ''} />
+        <span className="action action-large">
+          <Icon name="photo" />
+          {isUploading ? t('Uploading…', '上傳中…', 'アップロード中…') : t('Choose a photo', '選擇照片', '写真を選ぶ')}
+        </span>
+        <span className="mt-5 hidden sm:inline">{t('Or drop your photo here', '也可以把照片拖到這裡', '写真をここにドロップすることもできます')}</span>
+        <span className="mt-3 text-base text-muted-foreground sm:mt-1">
+          {t(`JPG, PNG, or WebP up to ${max}MB`, `JPG、PNG 或 WebP，最大 ${max} MB`, `JPG、PNG、WebP（${max}MBまで）`)}
+        </span>
+      </button>
     </div>
   )
 }

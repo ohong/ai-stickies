@@ -1,20 +1,11 @@
-import type { Metadata } from "next";
+import { getLocale } from '@/src/lib/server-locale'
 
-export const metadata: Metadata = {
-  title: "Choose Your Style",
-  description:
-    "Browse and select from 5 AI-generated artistic styles for your personalized LINE sticker pack.",
-  openGraph: {
-    title: "Choose Your Style | AI Stickies",
-    description:
-      "Browse and select from 5 AI-generated artistic styles for your personalized LINE sticker pack.",
-  },
-};
 
-export default function StylesLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return children;
+export async function generateMetadata() {
+  const { t } = await getLocale()
+  return { title: t('Choose a sticker', '選擇貼圖', 'スタンプを選ぶ'), robots: { index: false } }
+}
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return children
 }

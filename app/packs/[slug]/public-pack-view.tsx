@@ -1,69 +1,37 @@
 'use client'
 
-import Image from 'next/image'
-import { Card, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import { useState } from 'react'
+import { useLocale } from '@/app/components/locale-provider'
+import { ArchiveFallback, DownloadPackButton } from '@/src/components/results/download-buttons'
+import { StickerModal } from '@/src/components/results/sticker-modal'
+import { StickerThumbnail } from '@/src/components/results/sticker-thumbnail'
 import { useDownload } from '@/src/hooks/use-download'
-import { Download } from 'lucide-react'
 import type { PackWithStickers } from '@/src/lib/services/share.service'
 import { SocialShareLinks } from './social-share-links'
 
-interface PublicPackViewProps {
-  pack: PackWithStickers
-  slug: string
-}
-
-export function PublicPackView({ pack, slug }: PublicPackViewProps) {
-  const { isDownloading, downloadPack, downloadError, currentDownload } = useDownload()
+export function PublicPackView({ pack, slug }: { pack: PackWithStickers; slug: string }) {
+  const { t } = useLocale()
+  const { archive, isDownloading, downloadPack, downloadError, currentDownload } = useDownload()
+  const [selected, setSelected] = useState(-1)
+  const sticker = pack.stickers[selected] ?? null
 
   return (
     <>
-      <Card className="overflow-hidden mb-6">
-        <CardContent className="p-4 sm:p-6">
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 sm:gap-3">
-            {pack.stickers.map((sticker) => (
-              <div
-                key={sticker.id}
-                className="relative aspect-square rounded-xl overflow-hidden bg-secondary border border-border"
-              >
-                <Image
-                  src={sticker.imageUrl}
-                  alt={sticker.emotion || 'Sticker'}
-                  width={370}
-                  height={320}
-                  sizes="(max-width: 640px) 30vw, (max-width: 768px) 22vw, 160px"
-                  className="w-full h-full object-cover"
-                  loading="lazy"
-                />
-                {sticker.emotion && (
-                  <div className="absolute inset-x-0 bottom-0 bg-foreground/80 p-1.5">
-                    <span className="text-background text-[11px] font-medium truncate block">
-                      {sticker.emotion}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="flex flex-col items-center gap-4">
-        <Button
-          size="lg"
-          onClick={() => downloadPack(pack.id, pack.style_name, slug)}
-          disabled={isDownloading}
-          className="min-w-[200px]"
-        >
-          <Download className="size-4 mr-2" />
-          {isDownloading && currentDownload === pack.style_name
-            ? 'Downloading...'
-            : 'Download Pack'}
-        </Button>
-
-        {downloadError && <p role="alert">{downloadError}</p>}
+      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 sm:gap-3 bg-card p-3 sm:p-5 rounded-3xl border">
+        {pack.stickers.map((item, index) => (
+          <StickerThumbnail key={item.id} imageUrl={item.imageUrl} emotion={item.emotion}
+            onClick={() => setSelected(index)} priority={index < 5} />
+        ))}
+      </div>
+      <div className="mt-5 flex flex-col items-center gap-2">
+        <DownloadPackButton onDownload={() => downloadPack(pack.id, pack.style_name, slug)}
+          isDownloading={isDownloading} currentDownload={currentDownload} packName={pack.style_name} />
+        {archive && <ArchiveFallback archive={archive} />}
+        {downloadError && <p role="alert">{t('Couldn’t download. Please try again.', '無法下載，請再試一次。', 'ダウンロードできません。もう一度お試しください。')}</p>}
         <SocialShareLinks slug={slug} packName={pack.style_name} />
       </div>
+      <StickerModal key={sticker?.id} isOpen={!!sticker} onClose={() => setSelected(-1)} sticker={sticker}
+        stickers={pack.stickers} currentIndex={selected} onNavigate={setSelected} />
     </>
   )
 }

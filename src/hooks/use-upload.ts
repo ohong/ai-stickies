@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { storageConfig } from '@/src/lib/config'
 import { createClient } from '@/src/lib/supabase/client'
-import { parseApiResponse } from '@/src/lib/utils/http'
+import { ApiError, parseApiResponse } from '@/src/lib/utils/http'
 
 export interface UploadedImage {
   id: string
@@ -34,7 +34,31 @@ interface InitiateUploadResponse {
   token: string
 }
 
-export function useUpload(initialImage?: UploadedImage | null) {
+async function convertPhonePhoto(file: File) {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(image.naturalWidth * scale)
+    canvas.height = Math.round(image.naturalHeight * scale)
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error()
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const jpeg = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', .92))
+    if (!jpeg) throw new Error()
+    return new File([jpeg], file.name.replace(/\.hei[cf]$/i, '') + '.jpg', { type: 'image/jpeg' })
+  } catch {
+    throw new Error('This device cannot open HEIC images')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+export function useUpload(initialImage?: UploadedImage | null, onLimit?: () => void) {
+  const changed = useRef(false)
   const [state, setState] = useState<UploadState>({
     uploadedImage: initialImage ?? null,
     uploadProgress: 0,
@@ -43,7 +67,7 @@ export function useUpload(initialImage?: UploadedImage | null) {
   })
 
   useEffect(() => {
-    if (!initialImage) return
+    if (!initialImage || changed.current) return
     setState((prev) => {
       if (prev.uploadedImage?.id === initialImage.id) {
         return prev
@@ -73,15 +97,7 @@ export function useUpload(initialImage?: UploadedImage | null) {
   }, [])
 
   const uploadFile = useCallback(async (file: File): Promise<boolean> => {
-    let progressInterval: ReturnType<typeof setInterval> | null = null
-
-    // Validate file first
-    const validationError = validateFile(file)
-    if (validationError) {
-      setState(prev => ({ ...prev, error: validationError }))
-      return false
-    }
-
+    changed.current = true
     setState({
       uploadedImage: null,
       uploadProgress: 0,
@@ -90,12 +106,11 @@ export function useUpload(initialImage?: UploadedImage | null) {
     })
 
     try {
-      progressInterval = setInterval(() => {
-        setState(prev => ({
-          ...prev,
-          uploadProgress: Math.min(prev.uploadProgress + 10, 90),
-        }))
-      }, 100)
+      if (/^image\/hei[cf]$/i.test(file.type) || (!file.type && /\.hei[cf]$/i.test(file.name))) {
+        file = await convertPhonePhoto(file)
+      }
+      const validationError = validateFile(file)
+      if (validationError) throw new Error(validationError)
 
       const initResponse = await fetch('/api/upload', {
         method: 'POST',
@@ -160,21 +175,20 @@ export function useUpload(initialImage?: UploadedImage | null) {
 
       return true
     } catch (err) {
+      const exhausted = err instanceof ApiError && err.code === 'PREVIEW_LIMIT'
+      if (exhausted) onLimit?.()
       setState(prev => ({
         ...prev,
         uploadProgress: 0,
         isUploading: false,
-        error: err instanceof Error ? err.message : 'Upload failed',
+        error: exhausted ? null : err instanceof Error ? err.message : 'Upload failed',
       }))
       return false
-    } finally {
-      if (progressInterval) {
-        clearInterval(progressInterval)
-      }
     }
-  }, [validateFile])
+  }, [onLimit, validateFile])
 
   const clearUpload = useCallback(() => {
+    changed.current = true
     setState({
       uploadedImage: null,
       uploadProgress: 0,

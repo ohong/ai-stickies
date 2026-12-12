@@ -1,125 +1,74 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { ArrowLeft, Clock, Package, Loader2, ExternalLink } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import Image from 'next/image'
+import { emailSignInMode } from '@/src/lib/config'
 import { useSession } from '@/src/hooks/use-session'
+import { Header } from '../components/layout/header'
+import { useLocale } from '../components/locale-provider'
+import { Icon, Mascot } from '../components/brand'
 
 export default function HistoryPage() {
-  const router = useRouter()
-  const { history, signedIn, isLoading, error, refresh } = useSession()
-
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
-    return date.toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
+  const { t, locale } = useLocale()
+  const { history, signedIn, isLoading, error, refresh } = useSession(true)
+  const date = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const statuses = {
+    completed: t('Completed', '已完成', '完成'),
+    processing: t('In progress', '製作中', '作成中'),
+    failed: t('Needs attention', '需要處理', 'ご確認ください'),
+    pending: t('Queued', '等待中', '順番待ち'),
   }
-
-
-
   return (
-    <div className="min-h-dvh bg-background">
-      <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-sm border-b border-border">
-        <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-14 sm:h-16">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="size-7 rounded-lg bg-primary flex items-center justify-center">
-                <svg className="size-4 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-              </div>
-              <span className="font-bold text-foreground">AI Stickies</span>
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-12">
-        <div className="flex items-center gap-4 mb-6 sm:mb-8">
-          <Button variant="ghost" size="sm" onClick={() => router.back()} className="h-10">
-            <ArrowLeft className="size-4 mr-1" />
-            Back
-          </Button>
-        </div>
-
-        <div className="text-center mb-6 sm:mb-8">
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-1 sm:mb-2">Generation History</h1>
-          <p className="text-sm sm:text-base text-muted-foreground">
-            View and re-download your previous sticker packs
-          </p>
-        </div>
-
-        {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="size-8 text-primary animate-spin" />
-          </div>
-        ) : error ? (
-          <div className="text-center py-16">
-            <p className="text-destructive mb-4">{error}</p>
-            <Button variant="outline" onClick={refresh}>
-              Retry
-            </Button>
-          </div>
-        ) : history.length === 0 ? (
-          <div className="text-center py-16 bg-secondary/30 rounded-xl border border-border">
-            <Package className="size-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-foreground mb-2">No generations yet</h3>
-            <p className="text-muted-foreground mb-6">
-              Create your first sticker pack to see it here
-            </p>
-            <Button onClick={() => router.push('/create')}>
-              Create Stickers
-            </Button>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {history.map((item) => (
-              <Link
-                key={item.generationId}
-                href={`/create/${item.stage === "previews" ? "styles" : "results"}?generationId=${item.generationId}`}
-                className="block p-4 bg-card rounded-xl border border-border hover:border-primary/50 active:bg-secondary/50 hover:shadow-sm transition-all"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                    <div className="size-10 sm:size-12 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-                      <Package className="size-5 sm:size-6 text-muted-foreground" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-sm sm:text-base text-foreground">
-                          {item.stage === 'previews' ? 'Style previews' : item.styleCount === 1 ? 'Sticker Pack' : 'Sticker Packs'}
-                        </span>
-                        <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700">{({ completed: 'Completed', processing: 'In progress', failed: 'Needs attention', pending: 'Queued' })[item.status]}</span>
-                      </div>
-                      <div className="flex items-center gap-1 text-xs sm:text-sm text-muted-foreground mt-0.5">
-                        <Clock className="size-3 shrink-0" />
-                        <span className="truncate">{formatDate(item.createdAt)}</span>
-                        {item.styleCount !== undefined && item.styleCount > 0 && (
-                          <span className="ml-1 sm:ml-2 shrink-0">
-                            {item.styleCount} style{item.styleCount > 1 ? 's' : ''}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <ExternalLink className="size-4 sm:size-5 text-muted-foreground shrink-0" />
+    <>
+      <Header />
+      <main id="main-content" className="mx-auto max-w-3xl px-5 pt-8 pb-20 text-center">
+        <h1 className="text-4xl sm:text-5xl">{t('My stickers', '我的貼圖', 'マイスタンプ')}</h1>
+        <p className="mt-3 mb-7 text-lg text-muted-foreground">{t('Open a set to share or save your favorites.', '點選一組貼圖，就可以分享或儲存。', 'セットを開いて、お気に入りを共有・保存できます。')}</p>
+        {isLoading ? <p role="status">{t('Loading…', '載入中…', '読み込み中…')}</p>
+          : error ? (
+            <div role="alert" className="py-10">
+              <p>{t('Couldn’t open your stickers.', '無法載入你的貼圖。', 'スタンプを読み込めませんでした。')}</p>
+              <button className="text-link" onClick={refresh}>{t('Try again', '再試一次', 'もう一度試す')}</button>
+            </div>
+          ) : (
+            <>
+              {!history.length ? (
+                <div className="py-8">
+                  <Mascot pose="draw" size={148} />
+                  <p className="mt-6 text-xl font-bold">{t('No stickers yet', '還沒有貼圖', 'まだスタンプがありません')}</p>
                 </div>
-              </Link>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-8 p-4 bg-secondary/30 rounded-xl border border-border">
-          <p className="text-sm text-muted-foreground text-center">
-            {signedIn ? 'Your packs are saved to your account.' : 'Anonymous history is eligible for cleanup after 24 hours of inactivity.'}
-          </p>
-        </div>
+              ) : <div className="grid gap-3 mb-7">
+                {history.map(item => (
+                  <Link key={item.generationId} href={`/create/${item.stage === 'previews' ? 'styles' : 'results'}?generationId=${item.generationId}`}
+                    className="flex gap-3 sm:gap-5 items-center rounded-2xl border bg-white p-3 text-left hover:border-foreground">
+                    {item.cover
+                      ? <Image src={item.cover} width={82} height={82} alt="" unoptimized className="size-17 sm:size-20 object-contain" />
+                      : <Icon name="album" size={54} className="mx-2" />}
+                    <div className="flex-1">
+                      <h2 className="text-lg font-extrabold">{item.stage === 'checkout'
+                        ? t('Stickers & checkout', '貼圖與結帳', 'スタンプとお支払い')
+                        : item.stage === 'previews'
+                          ? t('Style previews', '貼圖預覽', 'プレビュー')
+                          : t('Sticker pack', '貼圖組', 'スタンプセット')}</h2>
+                      <p className={item.status === 'failed' ? 'text-destructive' : 'text-foreground'}>
+                        {item.stage === 'checkout' ? t('Check order status', '查看訂單狀態', '注文状況を確認') : statuses[item.status]}
+                        {!!item.styleCount && <span> · {t(`${item.styleCount} style${item.styleCount > 1 ? 's' : ''}`, `${item.styleCount} 種畫風`, `${item.styleCount}種類`)}</span>}
+                      </p>
+                      <time className="text-sm text-muted-foreground" dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time>
+                    </div>
+                    <Icon name="right" />
+                  </Link>
+                ))}
+              </div>}
+              <Link className="action" href="/create?new=1"><Icon name="plus" />{t('Create stickers', '製作新貼圖', 'スタンプを作る')}</Link>
+              <p className="mt-8 max-w-lg mx-auto text-muted-foreground text-balance">
+                {signedIn ? t('Your stickers are saved to your account.', '貼圖已儲存在你的帳號中。', 'スタンプはアカウントに保存されます。')
+                  : t('Without an account, your stickers may be removed after 24 hours of inactivity.', '若未登入，連續 24 小時未使用後，貼圖可能會被清除。', 'ログインしていない場合、24時間利用がないとスタンプが削除されることがあります。')}
+              </p>
+              {!signedIn && emailSignInMode() !== 'off' && <Link className="text-link" href="/login?next=/history">{t('Sign in to keep them', '登入保留貼圖', 'ログインして保存する')}</Link>}
+            </>
+          )}
       </main>
-    </div>
+    </>
   )
 }

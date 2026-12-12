@@ -1,46 +1,43 @@
-import Link from 'next/link'
+import { Header } from '../components/layout/header'
+import { Footer } from '../components/layout/footer'
+import { getLocale } from '@/src/lib/server-locale'
 
-export const metadata = { title: 'Privacy | AI Stickies' }
+export async function generateMetadata() {
+  const { t } = await getLocale()
+  return { title: t('Privacy', '隱私權政策', 'プライバシー') }
+}
 
-export default function Privacy() {
+export default async function Privacy() {
+  const { t } = await getLocale()
   return (
-    <main className="mx-auto max-w-2xl space-y-5 px-6 py-16">
-      <Link href="/">AI Stickies</Link>
-      <h1 className="text-3xl font-bold">Privacy</h1>
-      <p>
-        AI Stickies stores your uploaded photo, style choices, captions and
-        generated stickers in Supabase. A session cookie connects your browser
-        to your work. Signing in can attach that work to your account.
-      </p>
-      <p>
-        Runway or Google Gemini processes image references and prompts to draw
-        stickers, depending on the configured image provider. Gemini stores
-        background requests and results so AI Stickies can resume interrupted
-        jobs. When enabled, Fireworks processes text descriptions to suggest
-        scenes and captions. Leave sensitive details out of your descriptions.
-      </p>
-      <p>
-        Image previews use temporary signed links. Anyone who receives one can
-        open it while it is valid. Publishing a pack adds it to the public
-        gallery and enables downloads. Unpublish it in your results to remove
-        public access to the pack page.
-      </p>
-      <p>
-        Inactive anonymous sessions are scheduled for cleanup. Signed-in work
-        and published packs are retained. Stripe receives your email address
-        for checkout and receipts. We store the payment reference and the
-        selected style for each order.
-      </p>
-      <p>
-        For help, contact the maintainers through the project. Keep private
-        photos, account information and payment details out of public issues.
-      </p>
-      <a
-        className="underline"
-        href="https://github.com/ohong/ai-stickies/issues"
-      >
-        Contact the project
-      </a>
-    </main>
+    <>
+      <Header />
+      <main id="main-content" className="mx-auto max-w-2xl space-y-6 px-6 pt-10 pb-20 text-lg leading-relaxed">
+        <h1 className="text-4xl">{t('Privacy', '隱私權政策', 'プライバシー')}</h1>
+        <p>{t(
+          'AI Stickies stores your uploaded photo, style choices, pack captions and generated stickers in Supabase. A session cookie connects your browser to your work. Signing in can attach that work to your account. A separate cookie remembers your language.',
+          'AI Stickies 會將你上傳的照片、選擇的畫風、貼圖組文字和生成的貼圖儲存在 Supabase。工作階段 Cookie 讓你用同一個瀏覽器找回作品。登入後，作品可以連結到你的帳號。另一個 Cookie 會記住你選擇的語言。',
+          'AI Stickiesは、アップロードされた写真、選んだ絵柄、セットの文字、生成したスタンプをSupabaseに保存します。セッションCookieで作品をブラウザに紐づけます。ログインすると作品をアカウントに紐づけられます。別のCookieで言語の設定を記憶します。'
+        )}</p>
+        <p>{t(
+          'Depending on our settings, Runway or Google Gemini processes image references and prompts to draw stickers. Gemini stores background requests and results so we can resume interrupted jobs. When enabled, Fireworks processes text descriptions to suggest scenes and captions. Leave sensitive details out of your descriptions.',
+          '依照服務設定，Runway 或 Google Gemini 會處理參考圖片及文字描述來繪製貼圖。Gemini 會保存背景工作請求和結果，讓中斷的工作可以繼續。啟用 Fireworks 時，它會根據你的描述建議情境和文字。請勿在描述中提供敏感資訊。',
+          '設定に応じて、RunwayまたはGoogle Geminiが参考画像と指示文を処理し、スタンプを描きます。処理を再開できるよう、Geminiはバックグラウンドのリクエストと結果を保存します。Fireworksを使う場合は、入力された説明から場面やセリフを提案します。機密情報は入力しないでください。'
+        )}</p>
+        <p>{t(
+          'Preview images use temporary links. Anyone who receives a link can open the image while the link is valid. Messages added to a free preview stay in your browser until you share or save the image. Publishing a pack adds it to the public gallery and enables downloads. You can remove public access from your pack page.',
+          '預覽圖片使用有時效的連結。任何取得連結的人都能在有效期間內開啟圖片。加在免費預覽圖上的文字只在瀏覽器內處理，直到你分享或儲存圖片。公開貼圖組後，所有人都能在貼圖牆瀏覽和下載。你可以在貼圖組頁面取消公開。',
+          'プレビュー画像のリンクには有効期限があり、期限内はリンクを知っている人が画像を開けます。無料プレビューに入れた文字は、画像の共有・保存までブラウザ内で処理されます。セットを公開すると、誰でもギャラリーから閲覧・ダウンロードできます。セットのページで公開を取り消せます。'
+        )}</p>
+        <p>{t(
+          'Inactive anonymous sessions are scheduled for cleanup. We retain signed-in work and published packs. Stripe receives your email for checkout and receipts. We store a payment reference and the selected style for each order.',
+          '我們會定期清理未登入且一段時間未使用的工作階段。已登入的作品和已公開的貼圖組會保留。Stripe 會取得你的電子郵件信箱以完成結帳和寄送收據。我們會保存每筆訂單的付款識別碼和選擇的畫風。',
+          '一定期間利用のない未ログインのセッションは順次削除します。ログイン中の作品と公開したセットは保存されます。決済と領収書のためにStripeにメールアドレスを送ります。注文ごとに決済の参照番号と絵柄を保存します。'
+        )}</p>
+        <p>{t('Keep private photos, account information and payment details out of public issues.', '請勿在公開的問題頁面張貼私人照片、帳號或付款資訊。', '公開の問い合わせには、個人の写真やアカウント情報、決済情報を記載しないでください。')}</p>
+        <a className="text-link" href="https://github.com/ohong/ai-stickies/issues">{t('Contact the project', '聯絡我們', 'お問い合わせ')}</a>
+      </main>
+      <Footer />
+    </>
   )
 }

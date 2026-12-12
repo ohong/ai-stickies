@@ -1,0 +1,139 @@
+.landing { overflow: clip; }
+.meadow {
+  position: relative; isolation: isolate; display: grid; align-items: center;
+  min-height: clamp(620px, calc(97svh - 100px), 920px); padding: 64px 0 clamp(170px, 14.2vw, 260px);
+}
+.hills { position: absolute; bottom: -1px; width: 100%; height: min(33.34vw, 580px); pointer-events: none; z-index: -1; }
+.hero-inner {
+  display: grid; justify-items: center; align-content: center; width: min(100%, 1580px);
+  margin-inline: auto; position: relative; text-align: center;
+}
+.hero-inner h1 {
+  font-size: clamp(3.7rem, 6.23vw, 6.2rem); letter-spacing: -.035em; line-height: .99;
+  font-weight: 600; z-index: 1;
+}
+.hero-inner h1 em { font-style: normal; color: #df3f2c; display: inline-block; position: relative; }
+.hero-inner h1 em::after {
+  content: ''; position: absolute; bottom: -.14em; left: 2%; width: 98%; height: .18em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 17' preserveAspectRatio='none'%3E%3Cpath fill='%23ffb724' d='M4 10Q130 -8 277 7Q295 10 300 14Q156 6 7 17Q-5 15 4 10Z'/%3E%3C/svg%3E") center/100% 100% no-repeat;
+  transform: rotate(-1.5deg);
+}
+:root:not(:lang(en)) .hero-inner h1 { font-size: clamp(3rem, 5.9vw, 5.75rem); line-height: 1.2; }
+.hero-copy { width: min(40%, 475px); margin: clamp(24px, 2.3vw, 38px) auto 0; }
+.hero-copy p { text-wrap: balance; font-size: clamp(1.17rem, 1.6vw, 1.48rem); line-height: 1.48; font-weight: 650; }
+.hero-copy .action { margin-top: clamp(24px, 2vw, 34px); }
+.hero-note { font-size: 1.025rem; margin-top: 19px; font-weight: 700; color: var(--muted-foreground); }
+.before-after { position: absolute; inset: 0; pointer-events: none; }
+.before-after figure { position: absolute; pointer-events: auto; }
+.before-after figcaption { font: 700 clamp(1.45rem, 2vw, 2.2rem)/1.2 var(--hand), var(--local); }
+:root:not(:lang(en)) .before-after figcaption { font-size: clamp(1rem, 1.4vw, 1.28rem); }
+.snapshot {
+  top: 9%; left: 5.3%; width: 19.5%; background: #fff; padding: 1% 1% 0; transform: rotate(-10deg);
+  border-radius: 5px; box-shadow: 0 2px 4px #55351f12, 0 9px 24px #66412927, 0 0 0 1px #55351f0d;
+}
+.snapshot img { width: 100%; }
+.snapshot::before {
+  content: ''; position: absolute; top: -4.5%; left: 27%; width: 48%; height: 12%;
+  background: repeating-linear-gradient(85deg, #f6c538a6 0 9px, #f8d978a6 9px 17px), #ffda72bb;
+  clip-path: polygon(1% 0, 100% 0, 98% 17%, 100% 33%, 98% 50%, 100% 66%, 98% 80%, 100% 100%, 0 100%, 2% 85%, 0 66%, 2% 51%, 0 30%, 2% 15%);
+  transform: rotate(5deg);
+}
+.snapshot figcaption { padding: 5% 0 6%; }
+.heart-sticker { width: 24%; right: 3%; top: 2%; transform: rotate(8deg); }
+.heart-sticker img { filter: drop-shadow(0 6px 3px #5431121c) drop-shadow(0 1px 1px #54311224); }
+.heart-sticker figcaption { margin-top: 1%; }
+.flash { position: absolute; width: 14%; }
+.flash-left { left: -13%; top: 15%; transform: rotate(13deg); }
+.flash-high { right: 10%; top: -6%; width: 13%; }
+.flash-low { right: 1%; top: 6%; width: 8%; }
+.swoop { width: 7%; height: auto; position: absolute; left: 26.5%; top: 66%; transform: rotate(23deg); }
+
+.landing h2 { font: 600 clamp(2.35rem, 4vw, 4.2rem)/1.06 var(--heading); letter-spacing: -.022em; text-wrap: balance; }
+:root:not(:lang(en)) .landing h2 { font-size: clamp(2rem, 3.4vw, 3.35rem); font-weight: 800; line-height: 1.3; }
+.guide, .faq { text-align: center; margin-inline: auto; padding: clamp(74px, 7.8vw, 125px) 24px; }
+.guide { background: #fffef9; }
+.guide ol { display: flex; justify-content: space-around; gap: 42px; max-width: 1080px; margin: 60px auto 0; }
+.guide li { flex: 1; max-width: 284px; }
+.guide h3 { font: 600 1.8rem/1.25 var(--heading); margin-block: 1.2rem .6rem; }
+.guide p, .conversation p, .faq p { color: var(--muted-foreground); font-size: 1.185rem; line-height: 1.6; text-wrap: pretty; }
+.conversation {
+  display: flex; justify-content: center; align-items: center; gap: min(10vw, 150px);
+  padding: clamp(75px, 7vw, 116px) 4%; background: #fff0cd;
+}
+.conversation-text { width: min(42%, 450px); }
+.conversation p { margin-block: 25px 15px; }
+.conversation .text-link { font-size: 1.16rem; }
+.chat {
+  overflow: hidden; border-radius: 34px; border: 3px solid; width: min(48%, 415px);
+  box-shadow: 0 6px 0; background: #bfdff8;
+}
+.chat-title { text-align: center; font-size: 1.2rem; font-weight: 850; padding: 15px; }
+.chat-screen { padding: 12px 22px 20px; }
+.chat-messages { display: grid; align-items: end; }
+.incoming[aria-hidden=true] { visibility: hidden; }
+.incoming {
+  grid-area: 1 / 1; text-align: left;
+  display: block; width: fit-content; max-width: 86%; background: white; font-size: 1.12rem; line-height: 1.38;
+  font-weight: 700; padding: .68rem 1.1rem; border-radius: 3px 20px 20px; min-height: 46px;
+}
+.chat-screen img { margin: 12px 0 0 auto; width: 40%; aspect-ratio: 1; object-fit: contain; }
+.tray { padding: 14px 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; background: white; }
+.tray button { border-radius: 15px; padding: 4px; border: 2px solid transparent; }
+.tray button:hover { background: var(--muted); }
+.tray button[aria-pressed=true] { border-color: #44281e; background: #ffe995; }
+.faq { max-width: 800px; }
+.faq h2 { margin-bottom: 40px; }
+.faq details { text-align: left; border-bottom: 1px solid var(--border); }
+.faq summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 23px 0; font-weight: 850; font-size: 1.24rem; }
+summary::-webkit-details-marker { display: none; }
+.faq summary svg { transition: transform .18s; }
+.faq details[open] svg { transform: rotate(45deg); }
+.faq p { padding: 0 30px 22px 0; font-size: 1.095rem; }
+.faq .action { margin-top: 46px; }
+
+@media (max-width: 1010px) {
+  .meadow { min-height: clamp(580px, calc(90svh - 78px), 750px); padding-block: 64px 150px; }
+  .hero-inner h1 { font-size: 6.5vw; }
+  .hero-copy { width: 45%; }
+  .hero-note { font-size: .95rem; }
+  .snapshot { left: 4.1%; top: 16%; }
+  .heart-sticker { top: 10%; right: 2%; }
+  .swoop { left: 24%; top: 81%; }
+  .guide ol, .conversation { gap: 24px; }
+}
+@media (max-width: 760px) {
+  .meadow { min-height: 0; padding: clamp(30px, 5svh, 60px) 0 clamp(85px, 19vw, 145px); }
+  .hero-inner { gap: clamp(21px, 3svh, 30px); }
+  .hero-inner h1 { font-size: clamp(2.55rem, 11.7vw, 4.8rem); }
+  :root:not(:lang(en)) .hero-inner h1 { font-size: clamp(2.4rem, 10.6vw, 4rem); }
+  .before-after { position: relative; width: min(91%, 490px); margin-top: 12px; display: flex; justify-content: space-around; align-items: center; gap: 12%; }
+  .before-after figure { position: relative; inset: auto; }
+  .before-after figcaption { font-size: clamp(1.2rem, 4.8vw, 1.55rem); }
+  :root:not(:lang(en)) .before-after figcaption { font-size: clamp(.88rem, 3.9vw, 1rem); }
+  .snapshot { width: 37%; padding: 2% 2% 0; transform: rotate(-8deg); }
+  .heart-sticker { width: 41%; transform: rotate(6deg); }
+  .swoop { width: 15%; left: 41%; top: 40%; transform: rotate(6deg); }
+  .flash-left { left: -11%; top: 12%; }
+  .hero-copy { margin-top: 0; width: min(91%, 400px); }
+  .hero-copy p { font-size: 1.12rem; line-height: 1.45; }
+  .hero-copy .action { margin-top: 20px; }
+  .hero-note { margin-top: 15px; }
+  .hills { height: 33vw; min-height: 117px; }
+  .guide, .faq { padding: 62px 6%; }
+  .guide ol { display: grid; max-width: 410px; gap: 30px; margin-top: 40px; }
+  .guide li { max-width: none; text-align: left; display: grid; grid-template-columns: 25% 1fr; align-items: center; gap: 5px 20px; }
+  .guide img { grid-row: span 2; }
+  .guide h3 { margin: 0; font-size: 1.43rem; }
+  .guide p, .conversation p, .faq p { font-size: 1.0625rem; }
+  .conversation { flex-direction: column; text-align: center; padding: 60px 6%; }
+  .conversation-text, .chat { width: min(100%, 405px); }
+  .conversation p { margin-block: 18px 5px; text-wrap: balance; }
+  .faq summary { font-size: 1.08rem; padding-block: 18px; }
+  .faq h2 { margin-bottom: 18px; }
+}
+@media (max-width: 760px) and (max-height: 760px) {
+  .meadow { padding: 16px 0 18vw; }
+  .hero-inner { gap: 19px; }
+  .before-after { max-width: 314px; }
+  .hero-copy .action { margin-top: 15px; }
+}

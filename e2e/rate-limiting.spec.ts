@@ -47,12 +47,12 @@ test.describe('Rate Limiting - Exhausted Generations', () => {
     await page.goto('/create')
 
     // Warning message about used all free generations
-    const warning = page.getByText(/reached today.s preview limit/i)
+    const warning = page.getByText(/used today.s free previews/i)
       .or(page.getByText(/check back later/i))
     await expect(warning).toBeVisible({ timeout: 10000 })
   })
 
-  test('generate button is disabled when no remaining generations', async ({ page }) => {
+  test('generate button is hidden when no remaining generations', async ({ page }) => {
     await mockSessionApi(page, {
       remainingGenerations: 0,
       maxGenerations: 10,
@@ -78,10 +78,11 @@ test.describe('Rate Limiting - Exhausted Generations', () => {
     await page.goto('/create')
 
     const generateBtn = page.getByRole('button', { name: /preview my stickers/i })
-    await expect(generateBtn).toBeDisabled({ timeout: 10000 })
+    await expect(page.getByText(/used today.s free previews/i)).toBeVisible()
+    await expect(generateBtn).toHaveCount(0)
   })
 
-  test('upload dropzone is disabled when no remaining generations', async ({ page }) => {
+  test('upload dropzone is hidden when no remaining generations', async ({ page }) => {
     await mockSessionApi(page, {
       remainingGenerations: 0,
       maxGenerations: 10,
@@ -89,9 +90,30 @@ test.describe('Rate Limiting - Exhausted Generations', () => {
     })
     await page.goto('/create')
 
-    // ImageUploader sets aria-disabled="true" when disabled
-    const dropzone = page.getByRole('button', { name: /upload photo/i })
-    await expect(dropzone).toHaveAttribute('aria-disabled', 'true', { timeout: 10000 })
+    await expect(page.getByText(/used today.s free previews/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: /choose a photo/i })).toHaveCount(0)
   })
 
+})
+
+test('a quota used in a second tab can be rechecked after the reset', async ({ page }) => {
+  let calls = 0
+  await page.route('**/api/session', route => {
+    calls++
+    const remaining = calls === 2 ? 0 : 1
+    return route.fulfill({ json: { success: true, data: {
+      sessionId: 'same-session', history: [], generationCount: 10 - remaining,
+      maxGenerations: 10, remainingGenerations: remaining,
+    } } })
+  })
+  await page.route('**/api/upload', route => route.fulfill({
+    status: 403, json: { error: 'No generations remaining in this session', code: 'PREVIEW_LIMIT' },
+  }))
+  await page.goto('/create')
+  const pick = page.getByRole('button', { name: /choose a photo/i })
+  await expect(pick).toBeEnabled()
+  await page.locator('input[type=file]').setInputFiles('public/art/portrait.webp')
+  await expect(page.getByText(/used today.s free previews/i)).toBeVisible()
+  await page.getByRole('button', { name: 'Check again' }).click()
+  await expect(pick).toBeEnabled()
 })

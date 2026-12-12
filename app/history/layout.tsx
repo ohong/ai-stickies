@@ -1,20 +1,11 @@
-import type { Metadata } from "next";
+import { getLocale } from '@/src/lib/server-locale'
 
-export const metadata: Metadata = {
-  title: "Generation History",
-  description:
-    "View and re-download your previously generated AI sticker packs.",
-  openGraph: {
-    title: "Generation History | AI Stickies",
-    description:
-      "View and re-download your previously generated AI sticker packs.",
-  },
-};
 
-export default function HistoryLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return children;
+export async function generateMetadata() {
+  const { t } = await getLocale()
+  return { title: t('My stickers', '我的貼圖', 'マイスタンプ'), robots: { index: false } }
+}
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return children
 }

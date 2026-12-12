@@ -1,474 +1,57 @@
-import Link from "next/link";
-import Image from "next/image";
-import { PACK_PRICE } from "@/src/constants/pack-price";
+import Link from 'next/link'
+import Image from 'next/image'
+import { PACK_PRICE } from '@/src/constants/pack-price'
+import { getLocale } from '@/src/lib/server-locale'
+import { Icon } from '../brand'
 
-// Define sticker data for better management and randomization
-// Divided into 3 Phases (approx 7 stickers each) to reduce crowding
-// Cycle time: 12s. Phase 1: ~0s, Phase 2: ~4s, Phase 3: ~8s
-// hideOnMobile: true = hidden on screens < 768px
-const stickers = [
-  // --- PHASE 1 (Starts ~0s) ---
-  {
-    id: 1,
-    label: "Chibi Girl",
-    top: "8%",
-    left: "2%",
-    rotate: "-15deg",
-    cycleDelay: "0s",
-    size: "w-20 h-20 md:w-32 md:h-32 lg:w-40 lg:h-40",
-    hideOnMobile: false,
-    content: (
-      <div className="relative w-full h-full drop-shadow-md transition-transform hover:scale-110">
-        <Image
-          src="/stickers/chibi/01.png"
-          alt="Chibi Girl Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 80px, 160px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 5,
-    label: "Minimalist Hore",
-    top: "70%",
-    left: "2%",
-    rotate: "-28deg",
-    cycleDelay: "0.2s",
-    size: "w-24 h-24 md:w-44 md:h-44 lg:w-60 lg:h-60",
-    hideOnMobile: false,
-    content: (
-      <div className="relative w-full h-full drop-shadow-md transition-transform hover:scale-110">
-        <Image
-          src="/stickers/minimalist/01.png"
-          alt="Minimalist Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 96px, 240px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 8,
-    label: "High Fidelity Dog",
-    top: "8%",
-    right: "2%",
-    rotate: "18deg",
-    cycleDelay: "0.4s",
-    size: "w-16 h-16 md:w-28 md:h-28 lg:w-36 lg:h-36",
-    hideOnMobile: false,
-    content: (
-      <div className="relative w-full h-full drop-shadow-sm transition-transform hover:scale-110">
-        <Image
-          src="/stickers/high-fidelity/01.png"
-          alt="High Fidelity Dog Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 64px, 144px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 12,
-    label: "Abstract Idea",
-    bottom: "12%",
-    right: "2%",
-    rotate: "32deg",
-    cycleDelay: "0.6s",
-    size: "w-16 h-16 md:w-24 md:h-24 lg:w-28 lg:h-28",
-    hideOnMobile: false,
-    content: (
-      <div className="relative w-full h-full drop-shadow-sm transition-transform hover:scale-110">
-        <Image
-          src="/stickers/abstract/04.png"
-          alt="Abstract Idea Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 64px, 112px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 21,
-    label: "Minimalist Retro",
-    top: "18%",
-    left: "22%",
-    rotate: "12deg",
-    cycleDelay: "0.8s",
-    size: "w-28 h-28 lg:w-36 lg:h-36",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-sm transition-transform hover:scale-110">
-        <Image
-          src="/stickers/minimalist/03.png"
-          alt="Minimalist Retro Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 112px, 144px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 22,
-    label: "Abstract Cat",
-    bottom: "5%",
-    right: "10%",
-    rotate: "-10deg",
-    cycleDelay: "1.0s",
-    size: "w-32 h-32 lg:w-40 lg:h-40",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-md transition-transform hover:scale-110">
-        <Image
-          src="/stickers/abstract/08.png"
-          alt="Abstract Cat Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 128px, 160px"
-        />
-      </div>
-    )
-  },
-
-  // --- PHASE 2 (Starts ~4s) ---
-  {
-    id: 4,
-    label: "Minimalist Frog",
-    bottom: "12%",
-    left: "5%",
-    rotate: "15deg",
-    cycleDelay: "4.0s",
-    size: "w-40 h-40 lg:w-52 lg:h-52",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-md transition-transform hover:scale-110">
-        <Image
-          src="/stickers/minimalist/05.png"
-          alt="Minimalist Frog Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 160px, 208px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 18,
-    label: "Abstract Glitch",
-    top: "15%",
-    right: "2%",
-    rotate: "-22deg",
-    cycleDelay: "4.2s",
-    size: "w-36 h-36 lg:w-44 lg:h-44",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-md transition-transform hover:scale-110">
-        <Image
-          src="/stickers/abstract/06.png"
-          alt="Abstract Glitch Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 144px, 176px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 2,
-    label: "High Fidelity Bear",
-    top: "18%",
-    right: "18%",
-    rotate: "-25deg",
-    cycleDelay: "4.4s",
-    size: "w-32 h-32 lg:w-40 lg:h-40",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-lg transition-transform hover:scale-110">
-        <Image
-          src="/stickers/high-fidelity/03.png"
-          alt="High Fidelity Bear Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 128px, 160px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 10,
-    label: "Chibi Cool",
-    bottom: "20%",
-    left: "15%",
-    rotate: "-12deg",
-    cycleDelay: "4.6s",
-    size: "w-36 h-36 lg:w-48 lg:h-48",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-md transition-transform hover:scale-110">
-        <Image
-          src="/stickers/chibi/03.png"
-          alt="Chibi Cool Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 144px, 192px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 23,
-    label: "Chibi Sketch",
-    top: "15%",
-    left: "10%",
-    rotate: "8deg",
-    cycleDelay: "4.8s",
-    size: "w-24 h-24 lg:w-32 lg:h-32",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-sm transition-transform hover:scale-110">
-        <Image
-          src="/stickers/chibi/05.png"
-          alt="Chibi Sketch Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 96px, 128px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 24,
-    label: "High Fidelity 3D",
-    bottom: "15%",
-    right: "5%",
-    rotate: "20deg",
-    cycleDelay: "5.0s",
-    size: "w-32 h-32 lg:w-40 lg:h-40",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-lg transition-transform hover:scale-110">
-        <Image
-          src="/stickers/high-fidelity/05.png"
-          alt="High Fidelity 3D Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 128px, 160px"
-        />
-      </div>
-    )
-  },
-
-  // --- PHASE 3 (Starts ~8s) ---
-  {
-    id: 6,
-    label: "Chibi Pray",
-    top: "20%",
-    left: "15%",
-    rotate: "-15deg",
-    cycleDelay: "8.0s",
-    size: "w-48 h-48 lg:w-64 lg:h-64",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-lg transition-transform hover:scale-110">
-        <Image
-          src="/stickers/chibi/07.png"
-          alt="Chibi Pray Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 192px, 256px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 9,
-    label: "High Fidelity Love",
-    bottom: "25%",
-    right: "15%",
-    rotate: "-20deg",
-    cycleDelay: "8.2s",
-    size: "w-36 h-36 lg:w-48 lg:h-48",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-xl transition-transform hover:scale-110">
-        <Image
-          src="/stickers/high-fidelity/07.png"
-          alt="High Fidelity Love Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 144px, 192px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 11,
-    label: "Minimalist Star",
-    top: "16%",
-    right: "22%",
-    rotate: "42deg",
-    cycleDelay: "8.4s",
-    size: "w-20 h-20 lg:w-24 lg:h-24",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-sm transition-transform hover:scale-110">
-        <Image
-          src="/stickers/minimalist/07.png"
-          alt="Minimalist Star Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 80px, 96px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 3,
-    label: "Abstract Art",
-    bottom: "5%",
-    left: "25%",
-    rotate: "25deg",
-    cycleDelay: "8.6s",
-    size: "w-40 h-40 lg:w-52 lg:h-52",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-lg transition-transform hover:scale-110">
-        <Image
-          src="/stickers/abstract/02.png"
-          alt="Abstract Art Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 160px, 208px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 25,
-    label: "Minimalist Neon",
-    top: "75%",
-    left: "2%",
-    rotate: "-5deg",
-    cycleDelay: "8.8s",
-    size: "w-32 h-32 lg:w-44 lg:h-44",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-[0_0_15px_rgba(255,255,255,0.5)] transition-transform hover:scale-110">
-        <Image
-          src="/stickers/minimalist/09.png"
-          alt="Minimalist Neon Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 128px, 176px"
-        />
-      </div>
-    )
-  },
-  {
-    id: 26,
-    label: "Abstract Anime",
-    top: "80%",
-    right: "2%",
-    rotate: "15deg",
-    cycleDelay: "9.0s",
-    size: "w-28 h-28 lg:w-36 lg:h-36",
-    hideOnMobile: true,
-    content: (
-      <div className="relative w-full h-full drop-shadow-md transition-transform hover:scale-110">
-        <Image
-          src="/stickers/abstract/10.png"
-          alt="Abstract Anime Sticker"
-          fill
-          className="object-contain"
-          sizes="(max-width: 768px) 112px, 144px"
-        />
-      </div>
-    )
-  }
-];
-
-export function Hero() {
+function Twinkle({ className }: { className: string }) {
   return (
-    <section className="relative h-dvh flex flex-col items-center justify-center overflow-hidden bg-white pt-24 md:pt-32">
-      {/* Floating Stickers */}
-      <div className="absolute inset-0 pointer-events-none select-none">
-        {stickers.map((sticker) => (
-          <div
-            key={sticker.id}
-            className={`absolute animate-pop-cycle opacity-0 ${sticker.hideOnMobile ? 'hidden md:block' : ''}`}
-            style={{
-              top: sticker.top,
-              left: sticker.left,
-              right: sticker.right,
-              bottom: sticker.bottom,
-              animationDelay: sticker.cycleDelay,
-            }}
-          >
-            <div
-              className={`${sticker.size}`}
-              style={{
-                transform: `rotate(${sticker.rotate})`,
-              }}
-            >
-              {sticker.content}
-            </div>
-          </div>
-        ))}
-      </div>
+    <svg aria-hidden="true" className={className} viewBox="0 0 48 54" fill="#ffcb32" stroke="#5d3620" strokeWidth="3.5" strokeLinejoin="round">
+      <path d="M21 3q4 20 22 23Q26 30 22 51 17 32 3 27 20 20 21 3Z" />
+    </svg>
+  )
+}
 
-      {/* Main content */}
-      <div className="relative z-10 text-center max-w-5xl mx-auto px-4 flex flex-col items-center justify-center">
-        {/* Category badge */}
-        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border-2 border-gray-900 mb-6 shadow-sm">
-          <span className="text-xs md:text-sm font-bold text-foreground">
-            AI-Powered Personalization
-          </span>
-        </div>
-
-        {/* Main headline */}
-        <h1 className="text-4xl md:text-5xl lg:text-6xl font-black text-foreground leading-[1.1] mb-4 text-balance">
-          <span className="text-[#0CC755]">LINE Stickers</span>
-          <br />
-          That Look Like You
+export async function Hero({ checkoutAvailable }: { checkoutAvailable: boolean }) {
+  const { t } = await getLocale()
+  return (
+    <section className="meadow">
+      <div className="hero-inner">
+        <h1>
+          {t('Turn your photo', '把你的照片', 'あなたの写真が')}<br />
+          {t('into ', '變成', '')}<em>{t('stickers', '貼圖', 'スタンプに')}</em>
         </h1>
-
-        {/* Subtitle */}
-        <p className="mt-1 text-sm md:text-base text-muted-foreground font-medium text-pretty">
-          Preview five styles from your selfie. Get 10 stickers in your favorite style for {PACK_PRICE}.
-        </p>
-
-        {/* CTA Button */}
-        <div className="mt-8 flex flex-col items-center gap-3">
-          <Link
-            href="/create"
-            className="inline-flex items-center justify-center gap-2 bg-[#0CC755] hover:bg-[#0AB34D] text-white font-bold text-base md:text-lg px-8 py-3.5 rounded-full shadow-md transition-colors duration-150 min-w-[240px]"
-          >
-            Make your stickers
-            <svg
-              className="size-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2.5}
-                d="M17 8l4 4m0 0l-4 4m4-4H3"
-              />
-            </svg>
+        <div className="before-after">
+          <figure className="snapshot">
+            <Twinkle className="flash flash-left" />
+            <Image unoptimized src="/art/portrait.webp" width={760} height={760} priority
+              alt={t('A smiling woman in a yellow cardigan', '穿著黃色外套、笑容燦爛的女士', '黄色のカーディガンを着てほほ笑む女性')} />
+            <figcaption>{t('Your photo', '你的照片', '元の写真')}</figcaption>
+          </figure>
+          <svg aria-hidden="true" className="swoop" width="100" height="60" viewBox="0 0 100 60" stroke="#4c3026" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 35Q39 6 62 23Q72 36 53 39Q31 39 49 19Q65 5 94 23M80 4L94 23 74 29" />
+          </svg>
+          <figure className="heart-sticker">
+            <Twinkle className="flash flash-high" />
+            <Twinkle className="flash flash-low" />
+            <Image unoptimized src="/art/hero.webp" width={750} height={750} priority
+              alt={t('The same woman as a sticker hugging a big red heart', '照片中的她變成了抱著大紅心的貼圖', '写真の女性が大きなハートを抱えたスタンプに')} />
+            <figcaption>{t('Your sticker!', '專屬貼圖！', 'スタンプ完成！')}</figcaption>
+          </figure>
+        </div>
+        <div className="hero-copy">
+          <p>{t('Surprise your friends on LINE with stickers that look just like you.', '用自己的表情做成貼圖，傳到 LINE 群組，給朋友一個驚喜！', 'そっくりなスタンプをLINEで送って、友だちをびっくりさせよう。')}</p>
+          <Link href="/create" className="action action-large">
+            <Icon name="photo" size={26} /> {t('Make your stickers', '開始製作貼圖', 'スタンプを作る')}
           </Link>
-          <span className="text-xs text-muted-foreground font-medium">
-            Preview five styles for free
-          </span>
+          <div className="hero-note">
+            {checkoutAvailable
+              ? t(`5 free previews · 10 stickers for US${PACK_PRICE}`, `免費預覽 5 種畫風 · 10 張貼圖 US${PACK_PRICE}`, `5種類のプレビューは無料 · 10枚でUS${PACK_PRICE}`)
+              : t('5 free previews · No sign-up needed', '免費試做 5 種畫風，免註冊', '5種類を無料でお試し・登録不要')}
+          </div>
         </div>
       </div>
+      <Image unoptimized className="hills" src="/art/landscape.webp" width={2172} height={724} alt="" priority />
     </section>
-  );
+  )
 }

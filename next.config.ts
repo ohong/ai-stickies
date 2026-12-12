@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  turbopack: { root: process.cwd() },
+  async rewrites() {
+    return [{ source: '/:locale(en|zh-TW|ja)', destination: '/' }]
+  },
   images: {
     remotePatterns: [
       {

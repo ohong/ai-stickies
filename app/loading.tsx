@@ -1,12 +1,14 @@
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
+'use client'
+
+import { useLocale } from './components/locale-provider'
+import { Mascot } from './components/brand'
 
 export default function Loading() {
+  const { t } = useLocale()
   return (
-    <div className="min-h-dvh bg-background flex items-center justify-center">
-      <div className="text-center">
-        <LoadingSpinner size="lg" className="mx-auto mb-4" />
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
+    <div role="status" className="py-[24svh] text-center text-lg">
+      <Mascot pose="draw" size={92} className="mb-4" />
+      {t('Loading…', '載入中…', '読み込み中…')}
     </div>
   )
 }

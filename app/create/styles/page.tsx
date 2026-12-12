@@ -3,34 +3,52 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Button } from '@/components/ui/button'
+import { useLocale } from '@/app/components/locale-provider'
+import { Icon, Mascot } from '@/app/components/brand'
+import { STYLE_ORDER, STYLES } from '@/src/constants/styles'
+import { styleLabel } from '@/src/lib/locale'
 import { SendSticker } from '@/src/components/results/send-sticker'
 import { StylePreviewCard } from '@/src/components/styles/style-preview-card'
-import { StylePreviewGridSkeleton } from '@/src/components/styles/style-preview-skeleton'
 import { PACK_PRICE } from '@/src/constants/pack-price'
 import type { GeneratedPreview } from '@/src/hooks/use-generation'
 import { parseApiResponse } from '@/src/lib/utils/http'
 import type { PackOrderStatus } from '@/src/types/pack-order'
 
 interface GenerationData {
-  generation: { id: string; status: string }
+  generation: { id: string; status: string; packStarted?: boolean }
   completedStyleIds?: string[]
   orders?: PackOrderStatus[]
   checkoutAvailable: boolean
   previews: GeneratedPreview[]
 }
 
+const exampleData: GenerationData = {
+  generation: { id: 'garden', status: 'completed' },
+  checkoutAvailable: false,
+  previews: STYLE_ORDER.map(style => ({
+    id: style,
+    styleName: STYLES[style].name,
+    fidelityLevel: style,
+    description: STYLES[style].description,
+    previewUrl: '/art/previews/' + style + '.png',
+  })),
+}
+
 function StylesContent() {
+  const { t } = useLocale()
   const router = useRouter()
   const searchParams = useSearchParams()
   const generationId = searchParams.get('generationId')
+  const example = !generationId && searchParams.get('example') === 'garden'
   const restoredStyle = searchParams.get('selected')
   const canceled = searchParams.get('checkout') === 'canceled'
   const [generationData, setGenerationData] = useState<GenerationData>()
-  const [error, setError] = useState('')
+  const [error, setError] = useState<'retry' | 'unavailable' | 'paused' | null>(null)
+  const [attempt, refresh] = useState(0)
   const [submitError, setSubmitError] = useState('')
   const [selection, setSelection] = useState<{ generationId: string; previewId: string }>()
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [messages, setMessages] = useState<Record<string, string>>({})
 
   useEffect(() => {
     const resetOnBack = (event: PageTransitionEvent) => {
@@ -45,22 +63,34 @@ function StylesContent() {
 
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
+    const until = Date.now() + 3 * 60_000
+    function schedule(delay: number) {
+      if (Date.now() < until) timer = setTimeout(fetchGeneration, delay)
+      else setError('paused')
+    }
     async function fetchGeneration() {
       let shouldRetry = true
       try {
-        const response = await fetch(`/api/generations/${generationId}`, { signal: controller.signal })
+        const response = await fetch(`/api/generations/${encodeURIComponent(generationId!)}`, { signal: controller.signal })
         shouldRetry = response.status === 429 || response.status >= 500
         const data = await parseApiResponse<GenerationData>(response, 'Failed to load previews')
         if (controller.signal.aborted) return
-        setError('')
-        setGenerationData(data)
+        setError(null)
+        setGenerationData(previous => {
+          if (previous?.generation.id !== data.generation.id) return data
+          // Polls issue fresh signatures. Keep already displayed images stable while later styles arrive.
+          const unchanged = previous.previews.filter(old => data.previews.some(item => item.id === old.id))
+          const added = data.previews.filter(item => !unchanged.some(old => old.id === item.id))
+          return { ...data, previews: [...unchanged, ...added] }
+        })
         if (['pending', 'processing'].includes(data.generation.status)) {
-          timer = setTimeout(fetchGeneration, 2500)
+          schedule(2500)
         }
-      } catch (cause) {
+      } catch {
         if (controller.signal.aborted) return
-        setError(cause instanceof Error ? cause.message : 'Failed to load previews')
-        if (shouldRetry) timer = setTimeout(fetchGeneration, 5000)
+        setError(shouldRetry ? 'retry' : 'unavailable')
+        if (shouldRetry) schedule(5000)
+        else setGenerationData(undefined)
       }
     }
 
@@ -69,27 +99,49 @@ function StylesContent() {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [generationId])
+  }, [generationId, attempt])
 
-  const data = generationData?.generation.id === generationId ? generationData : undefined
-  const selectionId = selection?.generationId === generationId ? selection?.previewId : restoredStyle
+  const data = example ? exampleData : generationData?.generation.id === generationId ? generationData : undefined
+  const selectionId = selection?.generationId === data?.generation.id ? selection?.previewId : restoredStyle
   const selected = data?.previews.find(preview => preview.id === selectionId)
-  const selectedPaid = selected && (
-    data?.orders?.some(order => order.previewId === selected.id && order.purchaseStatus === 'paid') ||
-    data?.completedStyleIds?.includes(selected.id)
+    ?? (data?.checkoutAvailable ? undefined : data?.previews[0])
+  const purchase = data?.orders?.find(order => order.previewId === selected?.id)?.purchaseStatus
+  const selectedPaid = selected && (purchase === 'paid' || data?.completedStyleIds?.includes(selected.id))
+  const checkPayment = purchase === 'pending' || purchase === 'unknown'
+  const waiting = !!data && !data.generation.packStarted && data.previews.length < STYLE_ORDER.length &&
+    ['pending', 'processing'].includes(data.generation.status)
+  const isLoading = !!generationId && error !== 'unavailable' && !data?.previews.length && (!data || waiting)
+  const missing = !example && !generationId
+  const reconnecting = error === 'retry'
+  const paused = error === 'paused'
+  const count = data?.previews.length ?? 0
+
+  function checkAgain() {
+    setError(null)
+    refresh(value => value + 1)
+  }
+
+  const progress = (
+    <div role="status">
+      {error ? <p>{reconnecting
+        ? t('Reconnecting…', '正在重新連線…', '再接続中…')
+        : t('Still waiting for your stickers?', '還在等貼圖嗎？', 'スタンプをお待ちですか？')}</p>
+        : <p>{t(`${count} of 5 ready`, `已完成 ${count} / 5 張`, `5枚中${count}枚が完成`)}</p>}
+      {(reconnecting || paused) && <button type="button" className="text-link" onClick={checkAgain}>
+        {t('Check again', '再次查看', 'もう一度確認')}
+      </button>}
+    </div>
   )
-  const waiting = Boolean(data && ['pending', 'processing'].includes(data.generation.status))
-  const isLoading = Boolean(generationId && !error && (!data || (waiting && !data.previews.length)))
 
   async function checkout() {
     if (!generationId || !selected || !data || isSubmitting) return
     const query = new URLSearchParams({ generationId, selected: selected.id })
     const results = `/create/results?${query}`
-    if (selectedPaid) {
+    if (selectedPaid || checkPayment) {
       router.push(results)
       return
     }
-    if (!data.checkoutAvailable) return
+    if (!data.checkoutAvailable || example) return
 
     setSubmitError('')
     setIsSubmitting(true)
@@ -118,89 +170,105 @@ function StylesContent() {
       if (!response.ok || !payload?.url) throw new Error(payload?.error || 'Could not open checkout. Try again.')
       window.location.assign(payload.url)
     } catch (cause) {
-      setSubmitError(cause instanceof Error ? cause.message : 'Could not open checkout. Try again.')
+      setSubmitError(cause instanceof Error ? cause.message : 'Could not open checkout.')
       setIsSubmitting(false)
     }
   }
 
+
   return (
-    <div className="min-h-dvh bg-background">
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-border bg-background/80 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:h-16 sm:px-6">
-          <Link href="/" className="font-bold text-foreground">AI Stickies</Link>
-          <Link href="/history" className="text-sm text-muted-foreground hover:underline">History</Link>
+    <main id="main-content" className="studio styles">
+      {isLoading ? (
+        <div className="waiting">
+          <Mascot pose="draw" size={154} className="painting" />
+          <h1>{t('Drawing your stickers…', '正在畫你的貼圖…', 'スタンプを描いています…')}</h1>
+          <p className="lead">{t('Your stickers will appear here as they’re ready.', '畫好的貼圖會一張張出現在這裡。', 'できたスタンプから順番にここに表示されます。')}</p>
+          {progress}
+          <Link className="text-link mt-4" href="/history">{t('Come back later in My stickers', '稍後到「我的貼圖」查看', 'あとでマイスタンプで見る')}</Link>
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-3 pb-28 pt-20 sm:px-6 sm:pb-12 sm:pt-24">
-        {isLoading ? (
-          <>
-            <h1 className="mb-6 text-center text-3xl font-bold">Loading your previews</h1>
-            <StylePreviewGridSkeleton />
-          </>
-        ) : !data?.previews.length ? (
-          <div className="mx-auto max-w-md space-y-4 text-center">
-            <h1 className="text-2xl font-bold">
-              {error || (generationId ? 'No previews available' : 'No generation ID provided')}
-            </h1>
-            <Button onClick={() => router.push('/create')}>Back to Create</Button>
-          </div>
-        ) : (
-          <>
-            <div className="mb-6 text-center sm:mb-8">
-              <h1 className="mb-3 text-balance text-3xl font-bold sm:text-4xl">Choose your sticker style</h1>
-              <p className="text-muted-foreground">Your previews are free. Choose one style for a pack of 10 stickers.</p>
-              {!data.checkoutAvailable && (
-                <p className="mt-3 text-muted-foreground">Pack purchases are temporarily unavailable. You can still save your first preview.</p>
-              )}
-              {canceled && <p role="status" className="mt-3">Checkout canceled. Your style is still selected.</p>}
-              {error && <p role="status" className="mt-3">Reconnecting to get the latest previews.</p>}
+      ) : !data?.previews.length ? (
+        <>
+          <Mascot pose="photo" />
+          <h1>{missing
+            ? t('Start with a photo', '先選一張照片', 'まず写真を選ぼう')
+            : t('We couldn’t load your stickers', '無法載入貼圖', 'スタンプを読み込めませんでした')}</h1>
+          {!missing && <>
+            <p className="lead">{t('Check My stickers on the device you used to make them.', '請用原本的裝置打開「我的貼圖」。', '作成した端末でマイスタンプをご確認ください。')}</p>
+            <div className="flex flex-wrap justify-center gap-6 mb-4">
+              <Link className="text-link" href="/history">{t('My stickers', '我的貼圖', 'マイスタンプ')}</Link>
+              <button className="text-link" onClick={checkAgain}>{t('Check again', '再次查看', 'もう一度確認')}</button>
             </div>
-
-            <fieldset className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5" disabled={isSubmitting}>
-              <legend className="sr-only">Sticker style</legend>
-              {data.previews.map(preview => (
-                <StylePreviewCard
-                  key={preview.id}
-                  id={preview.id}
-                  styleName={preview.styleName}
-                  description={preview.description}
-                  previewUrl={preview.previewUrl}
-                  isSelected={selected?.id === preview.id}
-                  onSelect={previewId => {
-                    if (generationId) setSelection({ generationId, previewId })
-                    setSubmitError('')
-                  }}
-                />
-              ))}
-            </fieldset>
-
-            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm sm:static sm:border-0 sm:bg-transparent sm:pb-3">
-              {submitError && <p role="alert" className="mb-2 text-center text-sm text-destructive">{submitError}</p>}
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <Button asChild variant="outline" size="lg"><Link href="/create">Back</Link></Button>
-                {(data.checkoutAvailable || selectedPaid) && (
-                  <Button size="lg" onClick={checkout} disabled={!selected || isSubmitting} className="flex-1 sm:flex-none">
-                    {isSubmitting ? 'Opening checkout...' : selectedPaid ? 'View your pack' : `Buy 10 stickers · ${PACK_PRICE}`}
-                  </Button>
-                )}
+          </>}
+          <button className="action" onClick={() => router.push('/create')}>{t('Choose a photo', '選擇照片', '写真を選ぶ')}</button>
+        </>
+      ) : (
+        <>
+          <h1>{example ? t('Try a sample sticker', '試試範例貼圖', 'サンプルを試そう') : t('Choose your sticker', '選一張喜歡的貼圖', 'スタンプを選ぼう')}</h1>
+          <p className="lead">
+            {t('Tap a sticker to see it up close and share it.', '點一下貼圖，就能放大看、加字或分享。', 'タップすると大きく表示され、文字を入れたり共有したりできます。')}
+          </p>
+          {canceled && <p role="status">{t('Checkout canceled. Your style is still selected.', '已取消結帳，保留了原先選的畫風。', 'お支払いをキャンセルしました。絵柄は選択したままです。')}</p>}
+          {(waiting || reconnecting || paused) && progress}
+          <fieldset className="style-options" disabled={isSubmitting}>
+            <legend className="sr-only">{t('Sticker style', '貼圖畫風', '絵柄')}</legend>
+            {data.previews.map(preview => (
+              <StylePreviewCard key={preview.id} previewUrl={preview.previewUrl} styleName={styleLabel(t, preview.styleName)}
+                isSelected={selected?.id === preview.id} onSelect={() => {
+                  setSelection({ generationId: data.generation.id, previewId: preview.id })
+                  setSubmitError('')
+                }} />
+            ))}
+          </fieldset>
+          {selected && <>
+            <p className="selected-style font-bold mb-1" aria-live="polite">{styleLabel(t, selected.styleName)}</p>
+            <SendSticker url={selected.previewUrl} name={styleLabel(t, selected.styleName)} disabled={isSubmitting}
+              preview={{
+                text: messages[selected.id] ?? '',
+                onEdit: value => setMessages(old => ({ ...old, [selected.id]: value })),
+              }}
+              onRefresh={example ? undefined : () => { setGenerationData(undefined); checkAgain() }} />
+          </>}
+          {example ? (
+            <Link href="/create?new=1" className="text-link mt-5"><Icon name="photo" />{t('Use my own photo', '換我的照片', '自分の写真で作る')}</Link>
+          ) : waiting && !selectedPaid ? (
+            <Link className="text-link mt-4" href="/history">{t('Come back later in My stickers', '稍後到「我的貼圖」查看', 'あとでマイスタンプで見る')}</Link>
+          ) : (
+            <>
+              <div className="pack-offer">
+                {submitError && <p role="alert" className="text-destructive">{t('Couldn’t open checkout. Please try again.', '無法開啟結帳頁面，請再試一次。', 'お支払い画面を開けませんでした。もう一度お試しください。')}</p>}
+                {checkPayment ? (
+                  <button type="button" className="quiet-action" onClick={checkout}>
+                    {t('Check payment status', '查看付款狀態', '決済状況を確認')}
+                  </button>
+                ) : data.checkoutAvailable || selectedPaid ? (
+                  <>
+                    <p>{selectedPaid
+                      ? t('You already own this pack.', '你已經購買這組貼圖。', 'このセットは購入済みです。')
+                      : t('Want 10 different reactions in one style? Pick a style above. One payment in US dollars.', '想用同一種畫風製作 10 張不同表情嗎？請在上方選擇畫風。以美元一次付清。', '同じ絵柄で10種類の表情を作りませんか？上で絵柄を選んでください。米ドルでの買い切りです。')}</p>
+                    <button type="button" className="quiet-action" onClick={checkout} disabled={!selected || isSubmitting}>
+                      {isSubmitting ? t('Opening checkout…', '前往結帳…', 'お支払い画面へ…') : selectedPaid
+                        ? t('View your pack', '查看貼圖組', 'セットを見る')
+                        : purchase === 'open'
+                        ? t(`Resume checkout · ${PACK_PRICE}`, `繼續結帳 · US${PACK_PRICE}`, `お支払いを再開 · US${PACK_PRICE}`)
+                        : t(`Buy 10 stickers · ${PACK_PRICE}`, `購買 10 張貼圖 · US${PACK_PRICE}`, `10枚セットを購入 · US${PACK_PRICE}`)}
+                    </button>
+                  </>
+                ) : <p>{t('Pack purchases are temporarily unavailable. All previews are free to save.', '貼圖組暫停販售，所有預覽圖都能免費儲存。', 'セットの販売は一時停止中です。すべてのプレビューを無料で保存できます。')}</p>}
               </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              <p className="text-sm text-muted-foreground">Keep your first preview</p>
-              <SendSticker key={data.previews[0].id} url={data.previews[0].previewUrl} name={data.previews[0].styleName} />
-            </div>
-          </>
-        )}
-      </main>
-    </div>
+              <Link href="/create?new=1" className="text-link mt-4"><Icon name="photo" />{t('Try a different photo', '再換一張照片', '別の写真で作る')}</Link>
+            </>
+          )}
+        </>
+      )}
+    </main>
   )
 }
 
+function StylesForGeneration() {
+  const params = useSearchParams()
+  return <StylesContent key={params.get('generationId') ?? params.get('example')} />
+}
+
 export default function StylesPage() {
-  return (
-    <Suspense fallback={<p className="p-8 text-center">Loading your previews</p>}>
-      <StylesContent />
-    </Suspense>
-  )
+  return <Suspense><StylesForGeneration /></Suspense>
 }

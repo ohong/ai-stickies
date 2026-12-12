@@ -1,205 +1,110 @@
 'use client'
 
+import Image from 'next/image'
 import { useState } from 'react'
 import { SendSticker } from './send-sticker'
-import Image from 'next/image'
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/src/lib/utils/cn'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useLocale } from '@/app/components/locale-provider'
+import { Icon } from '@/app/components/brand'
+import { reactionLabel } from '@/src/lib/locale'
 
 interface StickerData {
   id: string
   imageUrl: string
   emotion: string | null
-  textContent: string | null
+  textContent?: string | null
   editable?: boolean
-  sequenceNumber: number
 }
 
 interface StickerModalProps {
+  published?: boolean
   isOpen: boolean
   onClose: () => void
   sticker: StickerData | null
   stickers: StickerData[]
   currentIndex: number
   onNavigate: (index: number) => void
-  onDownload: (imageUrl: string, emotion: string) => void
   onRedraw?: (instruction: string) => Promise<void>
+  onRefresh?: () => void
   onCaption?: (caption: string) => Promise<void>
-  isDownloading?: boolean
 }
 
-export function StickerModal({
-  isOpen,
-  onClose,
-  sticker,
-  stickers,
-  currentIndex,
-  onNavigate,
-  onDownload,
-  isDownloading,
-  onCaption, onRedraw,
-}: StickerModalProps) {
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
+export function StickerModal({ published, isOpen, onClose, sticker, stickers, currentIndex, onNavigate, onCaption, onRedraw, onRefresh }: StickerModalProps) {
+  const { t } = useLocale()
+  const [state, setState] = useState<'saving' | 'saved' | 'error' | 'idle'>('idle')
+  const [draft, setDraft] = useState<string>()
   if (!sticker) return null
+  const unedited = sticker.textContent ?? ''
+  const dirty = draft !== undefined && draft.trim() !== unedited
+  const saving = state === 'saving'
+  const title = reactionLabel(t, sticker.emotion)
+  const count = stickers.length
 
-  const canGoPrev = currentIndex > 0
-  const canGoNext = currentIndex < stickers.length - 1
-
-  const handlePrev = () => {
-    if (!saving && canGoPrev) onNavigate(currentIndex - 1)
+  function navigate(target: number) {
+    if (!saving && target >= 0 && target < count) onNavigate(target)
   }
-
-  const handleNext = () => {
-    if (!saving && canGoNext) onNavigate(currentIndex + 1)
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement) return
-    if (e.key === 'ArrowLeft') handlePrev()
-    if (e.key === 'ArrowRight') handleNext()
+  async function save(event: React.FormEvent<HTMLFormElement>, action: (value: string) => Promise<void>) {
+    event.preventDefault()
+    if (saving) return
+    const value = String(new FormData(event.currentTarget).get('value') ?? '')
+    setState('saving')
+    try {
+      await action(value.trim())
+      setDraft(undefined)
+      setState('saved')
+    } catch { setState('error') }
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !saving) onClose() }}>
-      <DialogContent
-        className="max-w-2xl max-h-[90dvh] overflow-y-auto p-0 !rounded-t-2xl sm:!rounded-2xl !pb-[env(safe-area-inset-bottom)]"
-        onKeyDown={handleKeyDown}
-      >
-        <DialogHeader className="p-4 pb-0">
-          <DialogTitle className="text-center text-balance">
-            {sticker.emotion || `Sticker ${sticker.sequenceNumber}`}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            Preview sticker {sticker.sequenceNumber} of {stickers.length}. Use the previous and next buttons to browse the pack.
+    <Dialog open={isOpen} onOpenChange={open => { if (!open && !saving) onClose() }}>
+      <DialogContent className="sm:max-w-xl" onKeyDown={event => {
+        if (event.target instanceof HTMLInputElement) return
+        if (event.key === 'ArrowLeft') navigate(currentIndex - 1)
+        if (event.key === 'ArrowRight') navigate(currentIndex + 1)
+      }}>
+        <DialogHeader className="px-9">
+          <DialogTitle className="text-center">{title}</DialogTitle>
+          <DialogDescription className="text-center">
+            {t(`#${currentIndex + 1} of ${count}`, `第 ${currentIndex + 1} 張，共 ${count} 張`, `${count}枚中${currentIndex + 1}枚目`)}
           </DialogDescription>
         </DialogHeader>
-
-        <div className="relative">
-          <button
-            onClick={handlePrev}
-            disabled={!canGoPrev || saving}
-            className={cn(
-              'absolute left-2 top-1/2 -translate-y-1/2 z-10',
-              'size-11 sm:size-10 rounded-full bg-card/90 shadow-md',
-              'flex items-center justify-center',
-              'active:scale-95 transition-transform',
-              canGoPrev
-                ? 'hover:bg-card cursor-pointer'
-                : 'opacity-30 cursor-not-allowed'
-            )}
-            aria-label="Previous sticker"
-          >
-            <ChevronLeft className="size-5 text-foreground" />
-          </button>
-
-          <button
-            onClick={handleNext}
-            disabled={!canGoNext || saving}
-            className={cn(
-              'absolute right-2 top-1/2 -translate-y-1/2 z-10',
-              'size-11 sm:size-10 rounded-full bg-card/90 shadow-md',
-              'flex items-center justify-center',
-              'active:scale-95 transition-transform',
-              canGoNext
-                ? 'hover:bg-card cursor-pointer'
-                : 'opacity-30 cursor-not-allowed'
-            )}
-            aria-label="Next sticker"
-          >
-            <ChevronRight className="size-5 text-foreground" />
-          </button>
-
-          <div className="aspect-square max-h-[50dvh] sm:max-h-[60vh] mx-auto p-4">
-            <Image
-              unoptimized
-              src={sticker.imageUrl}
-              alt={sticker.emotion || 'Sticker'}
-              width={370}
-              height={320}
-              sizes="(max-width: 640px) 85vw, 520px"
-              loading="eager"
-              className="w-full h-full object-contain rounded-xl"
-            />
-          </div>
+        <div className="flex items-center justify-between">
+          <button className="grid place-items-center size-11 rounded-full border bg-white shrink-0 disabled:opacity-30"
+            onClick={() => navigate(currentIndex - 1)} disabled={saving || currentIndex === 0}
+            aria-label={t('Previous sticker', '上一張貼圖', '前のスタンプ')}><Icon name="left" /></button>
+          <Image src={sticker.imageUrl} alt={title} width={370} height={320} unoptimized loading="eager"
+            className="min-w-0 max-h-[32svh] object-contain" />
+          <button className="grid place-items-center size-11 rounded-full border bg-white shrink-0 disabled:opacity-30"
+            onClick={() => navigate(currentIndex + 1)} disabled={saving || currentIndex === count - 1}
+            aria-label={t('Next sticker', '下一張貼圖', '次のスタンプ')}><Icon name="right" /></button>
         </div>
-
-        <div className="px-4 pb-4 pt-0 space-y-3">
-          <div className="flex items-center justify-center gap-4 text-sm text-muted-foreground">
-            <span className="tabular-nums">#{sticker.sequenceNumber} of {stickers.length}</span>
-            {sticker.textContent && (
-              <>
-                <span className="size-1 rounded-full bg-border" />
-                <span className="italic truncate max-w-[200px]">&quot;{sticker.textContent}&quot;</span>
-              </>
-            )}
-          </div>
-
-          {sticker.editable && onCaption && <form className="flex items-center gap-2" onSubmit={async event => {
-            event.preventDefault()
-            if (saving) return
-            const value = new FormData(event.currentTarget).get('caption')
-            setSaving(true)
-            setError('')
-            try { await onCaption(String(value ?? '')) }
-            catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save caption') }
-            finally { setSaving(false) }
-          }}>
-            <input className="min-w-0 flex-1 rounded border p-2" name="caption" aria-label="Sticker caption" defaultValue={sticker.textContent || ''} maxLength={40} />
-            <Button disabled={saving}>Save caption</Button>
-          </form>}
-          {onRedraw && <details><summary>Redraw this sticker</summary>
-            <p className="text-sm">One redraw is included with your pack.</p>
-            <form className="flex gap-2" onSubmit={async event => {
-              event.preventDefault()
-              if (saving) return
-              const instruction = String(new FormData(event.currentTarget).get('instruction') ?? '')
-              setSaving(true)
-              setError('')
-              try { await onRedraw(instruction) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Redraw failed') }
-              finally { setSaving(false) }
-            }}>
-              <input name="instruction" aria-label="What should change?" placeholder="What should change?" required maxLength={200} />
-              <Button disabled={saving}>Redraw</Button>
-            </form></details>}
-          {error && <p role="alert">{error}</p>}
-          <div className="flex flex-wrap justify-center gap-2">
-            <SendSticker key={sticker.imageUrl} url={sticker.imageUrl} name={sticker.emotion || 'sticker'} />
-            <Button
-              onClick={() => onDownload(sticker.imageUrl, sticker.emotion || 'sticker')}
-              disabled={isDownloading}
-              className="w-full sm:w-auto min-w-[200px] h-12 sm:h-10"
-            >
-              <Download className="size-4 mr-2" />
-              {isDownloading ? 'Downloading...' : 'Download Sticker'}
-            </Button>
-          </div>
-
-          <div className="flex justify-center gap-2 sm:gap-1.5 pt-2 flex-wrap">
-            {stickers.map((s, i) => (
-              <button
-                key={s.id}
-                onClick={() => onNavigate(i)}
-                disabled={saving}
-                className={cn(
-                  'size-3 sm:size-2 rounded-full',
-                  i === currentIndex
-                    ? 'bg-primary'
-                    : 'bg-muted hover:bg-muted-foreground/30'
-                )}
-                aria-label={`Go to sticker ${i + 1}`}
-              />
-            ))}
-          </div>
-        </div>
+        <SendSticker url={sticker.imageUrl} name={title} disabled={saving || dirty} onRefresh={onRefresh} />
+        {dirty && <p role="status">{t('Save or discard your edits before sharing.', '請先儲存或取消修改，再分享貼圖。', '共有する前に変更を保存するか、元に戻してください。')}</p>}
+        {published && (onCaption || onRedraw) && <p className="text-center text-balance text-muted-foreground">
+          {t('Edits also change the public pack. Unpublish it first to keep changes private.', '編輯內容也會更新公開的貼圖組。想保密，請先取消公開。', '編集は公開中のセットにも反映されます。非公開にするには、先に公開を停止してください。')}
+        </p>}
+        {sticker.editable && onCaption && <details className="editor">
+          <summary>{t('Edit message', '編輯文字', '文字を編集')}</summary>
+          <form onSubmit={event => save(event, onCaption)}>
+            <input aria-label={t('Sticker caption', '貼圖文字', 'スタンプの文字')} name="value" value={draft ?? unedited}
+              disabled={saving} onChange={e => { setDraft(e.target.value); setState('idle') }} maxLength={40} />
+            {dirty && <button type="button" disabled={saving} onClick={() => { setDraft(undefined); setState('idle') }}>{t('Discard', '取消修改', '元に戻す')}</button>}
+            <button disabled={saving || !dirty}>{t('Save caption', '儲存文字', '文字を保存')}</button>
+          </form>
+        </details>}
+        {onRedraw && !dirty && <details className="editor">
+          <summary>{t('Redraw this sticker', '重畫這張貼圖', '描き直す')}</summary>
+          <p>{t('One redraw is included per pack. It replaces this sticker.', '每組限重畫一次，完成後會取代這張貼圖。', '描き直しは1セットにつき1回です。このスタンプが置き換わります。')}</p>
+          <form onSubmit={event => save(event, onRedraw)}>
+            <input name="value" required pattern=".*\S.*" maxLength={200} disabled={saving}
+              aria-label={t('What should change?', '想改哪裡？', 'どこを変えますか？')}
+              placeholder={t('What should change?', '想改哪裡？', 'どこを変えますか？')} />
+            <button disabled={saving}>{t('Redraw', '重畫', '描き直す')}</button>
+          </form>
+        </details>}
+        {saving && <p role="status">{t('Saving…', '儲存中…', '保存中…')}</p>}
+        {state === 'saved' && <p role="status">{t('Saved', '已儲存', '保存しました')}</p>}
+        {state === 'error' && <p role="alert">{t('Couldn’t save changes. Refresh the page to check the sticker.', '無法儲存，請重新整理頁面確認貼圖。', '保存できませんでした。ページを更新してご確認ください。')}</p>}
       </DialogContent>
     </Dialog>
   )

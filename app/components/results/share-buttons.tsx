@@ -1,121 +1,78 @@
 'use client'
 
-import { useState, useCallback } from 'react'
-import { Button } from '@/components/ui/button'
-import { Share2, Check, Link as LinkIcon } from 'lucide-react'
-import { getShareUrl, getTwitterShareUrl, getLineShareUrl, getWhatsAppShareUrl } from '@/src/lib/utils/share'
+import { useEffect, useRef, useState } from 'react'
+import { useLocale } from '@/app/components/locale-provider'
+import { SocialShareLinks } from '@/app/packs/[slug]/social-share-links'
 import { parseApiResponse } from '@/src/lib/utils/http'
 
 interface ShareButtonsProps {
   packId: string
   shareSlug: string | null
   packName: string
+  onChange: (slug: string | null) => void
 }
 
-export function ShareButtons({ packId, shareSlug: initialSlug, packName }: ShareButtonsProps) {
-  const [slug, setSlug] = useState(initialSlug)
-  const [isPublishing, setIsPublishing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
+export function ShareButtons({ packId, shareSlug, packName, onChange }: ShareButtonsProps) {
+  const { t } = useLocale()
+  const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle')
+  const [confirming, setConfirming] = useState(false)
 
-  const handlePublish = useCallback(async (publish: boolean) => {
-    setIsPublishing(true)
-    setError(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const wasConfirming = useRef(false)
 
+  useEffect(() => {
+    if (confirming) cancel.current?.focus()
+    else if (wasConfirming.current) trigger.current?.focus()
+    wasConfirming.current = confirming
+  }, [confirming])
+
+  async function update(publish: boolean) {
+    if (state === 'saving') return
+    setState('saving')
     try {
       const response = await fetch(`/api/packs/${packId}/share`, { method: publish ? 'POST' : 'DELETE' })
-      const data = await parseApiResponse<{ slug: string; shareUrl: string }>(
-        response,
-        'Failed to publish'
-      )
-      setSlug(publish ? data.slug : null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to publish')
-    } finally {
-      setIsPublishing(false)
-    }
-  }, [packId])
-
-  const handleCopyLink = useCallback(async () => {
-    if (!slug) return
-    const url = getShareUrl(slug)
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // Fallback: open in new tab
-      window.open(url, '_blank')
-    }
-  }, [slug])
-
-  if (!slug) {
-    return (
-      <div className="flex flex-col items-start gap-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => handlePublish(true)}
-          disabled={isPublishing}
-          className="text-xs h-8"
-        >
-          <Share2 className="size-3 mr-1" />
-          {isPublishing ? 'Publishing...' : 'Publish pack'}
-        </Button>
-        {error && <p className="text-xs text-destructive">{error}</p>}
-      </div>
-    )
+      const data = await parseApiResponse<{ slug?: string }>(response, 'Could not update sharing')
+      if (publish && !data.slug) throw new Error('Missing share link')
+      onChange(publish ? data.slug! : null)
+      setConfirming(false)
+      setState('idle')
+    } catch { setState('error') }
   }
 
-  const url = getShareUrl(slug)
-  const text = `Check out my ${packName} sticker pack, made with AI Stickies!`
-
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={handleCopyLink}
-        className="text-xs h-8"
-      >
-        {copied ? (
-          <>
-            <Check className="size-3 mr-1" />
-            Copied
-          </>
-        ) : (
-          <>
-            <LinkIcon className="size-3 mr-1" />
-            Copy Link
-          </>
-        )}
-      </Button>
-      <Button variant="ghost" size="sm" disabled={isPublishing} onClick={() => handlePublish(false)}>Unpublish</Button>
-      {error && <p role="alert">{error}</p>}
-      <a
-        href={getTwitterShareUrl(url, text)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1"
-      >
-        X
-      </a>
-      <a
-        href={getLineShareUrl(url)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1"
-      >
-        LINE
-      </a>
-      <a
-        href={getWhatsAppShareUrl(url, text)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1"
-      >
-        WhatsApp
-      </a>
+    <div className="mt-2 px-3">
+      {shareSlug ? (
+        <>
+          <p className="font-bold">{t('Public in the gallery', '已在作品集公開', 'ギャラリーで公開中')}</p>
+          <SocialShareLinks slug={shareSlug} packName={packName} />
+          <button ref={trigger} className="text-link" disabled={state === 'saving'} onClick={() => update(false)}>
+            {t('Unpublish', '取消公開', '公開をやめる')}
+          </button>
+        </>
+      ) : confirming ? (
+        <div className="rounded-2xl bg-secondary p-4">
+          <p className="mb-3">{t(
+            'Anyone can see and download this whole pack from the gallery. To send just one sticker privately, tap it above.',
+            '所有人都能在公開作品集查看並下載整組貼圖。只想私下傳一張嗎？點上方的貼圖即可。',
+            '公開すると、誰でもギャラリーでセット全体を閲覧・保存できます。個別に送りたい場合は上のスタンプをタップしてください。'
+          )}</p>
+          <div className="flex gap-4 flex-wrap">
+            <button className="quiet-action" disabled={state === 'saving'} onClick={() => update(true)}>
+              {t('Publish to gallery', '公開至作品集', 'ギャラリーに公開')}
+            </button>
+            <button ref={cancel} className="text-link" disabled={state === 'saving'} onClick={() => { setConfirming(false); setState('idle') }}>
+              {t('Cancel', '取消', 'キャンセル')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button ref={trigger} className="text-link" onClick={() => setConfirming(true)}>
+          {t('Publish pack', '公開貼圖組', 'セットを公開')}
+        </button>
+      )}
+      {state === 'saving' && <p role="status">{t('Updating…', '更新中…', '更新中…')}</p>}
+      {state === 'error' && <p role="alert">{t('Couldn’t confirm your sharing settings. Refresh to check them.', '無法確認分享設定。請重新整理頁面確認。', '公開設定を確認できません。ページを更新してご確認ください。')}</p>}
     </div>
   )
 }

@@ -159,6 +159,16 @@ try {
       throw new Error(
         'Returning account could not resume its anonymous preview'
       )
+    const history = await json('/api/session?images=1')
+    const cover = history.data.history.find(
+      (item: { generationId: string }) => item.generationId === generationId
+    )?.cover
+    if (!cover || history.data.latestUpload || new URL(cover).origin !== process.env.NEXT_PUBLIC_SUPABASE_URL)
+      throw new Error('Private history did not return a signed sticker cover')
+    const image = await fetch(cover)
+    if (!image.ok || !image.headers.get('content-type')?.startsWith('image/'))
+      throw new Error('History cover could not be displayed')
+    await image.arrayBuffer()
     sessionId = destination
     console.log(
       'Magic-link sign-in restored the anonymous preview and selection'
@@ -174,13 +184,16 @@ try {
   }).throwOnError()
   const pending = await json(`/api/generations/${generationId}/results`)
   if (!pending.orders.some((o: { orderId: string; purchaseStatus: string }) =>
-    o.orderId === order && o.purchaseStatus === 'pending')) {
-    throw new Error('Pending checkout was not visible before receiving payment')
+    o.orderId === order && o.purchaseStatus === 'unpaid')) {
+    throw new Error('Unbound reservation was considered a payment')
   }
   const checkout = 'cs_test_' + randomUUID()
   await admin.rpc('bind_sticker_pack_checkout', {
     p_order: order, p_checkout: checkout,
   }).throwOnError()
+  const checkoutHistory = await json('/api/session?images=1')
+  if (!checkoutHistory.data.history.some((row: { generationId: string; stage: string }) =>
+    row.generationId === generationId && row.stage === 'checkout')) throw new Error('Bound checkout missing from history')
   const payload = JSON.stringify({
     id: 'evt_local_' + randomUUID(), type: 'checkout.session.completed', livemode: false,
     data: { object: { id: checkout, mode: 'payment', payment_status: 'paid',
@@ -222,7 +235,7 @@ try {
     {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ caption: 'On my way' }),
+      body: JSON.stringify({ caption: '応援', language: 'ja' }),
     }
   )
   if (!edited.ok) throw new Error('Caption edit failed: ' + edited.status)
@@ -244,11 +257,21 @@ try {
   }
   const published = await json(`/api/packs/${pack.id}/share`, {})
   const publicPath = `${base}/api/public/packs/${published.slug}/download`
+  const publicImage = `${base}/api/public/packs/${published.slug}/stickers/${pack.stickers[0].id}`
+  const visible = await fetch(publicImage)
+  if (!visible.ok || !visible.headers.get('cache-control')?.includes('no-store') ||
+      !(await sharp(Buffer.from(await visible.arrayBuffer())).metadata()).hasAlpha)
+    throw new Error('Public sticker was unavailable, cacheable or missing transparency')
+  const album = await fetch(`${base}/packs/${published.slug}`)
+  const publicHtml = await album.text()
+  if (!album.ok || !publicHtml.includes(new URL(publicImage).pathname) || publicHtml.includes('storage/v1/object/sign'))
+    throw new Error('Gallery leaked a signed URL or failed to show the pack')
   if (!(await fetch(publicPath)).ok)
     throw new Error('Public pack download failed')
   if (
     !(await api(`/api/packs/${pack.id}/share`, { method: 'DELETE' })).ok ||
-    (await fetch(publicPath)).status !== 404
+    (await fetch(publicPath)).status !== 404 ||
+    (await fetch(publicImage)).status !== 404
   )
     throw new Error('Could not revoke public pack')
   for (const sticker of pack.stickers) {
@@ -290,9 +313,13 @@ try {
     if (
       repaired.packs[0].repairStatus !== 'done' ||
       repaired.packs[0].stickers.length !== 10 ||
-      repaired.packs[0].stickers[0].textContent !== 'On my way'
+      repaired.packs[0].stickers[0].textContent !== '応援'
     )
       throw new Error('One-sticker repair failed')
+
+    const { data: redrawn } = await admin.from('stickers').select('storage_path').eq('id', sticker.id).single().throwOnError()
+    const info = await admin.storage.from('stickers').info(redrawn.storage_path)
+    if (info.data?.metadata?.language !== 'ja') throw new Error('Redraw lost the Japanese caption language')
 
     const otherPreview = previews.previews.find((p: { id: string }) => p.id !== selected.id)
     const { data: secondOrder } = await admin.rpc('reserve_sticker_pack_order', {
@@ -412,7 +439,15 @@ try {
       loggedOut.data.latestUpload
     )
       throw new Error('Logout retained account work')
-    console.log('One-sticker redraw, signed webhook replay and sign-out passed')
+    const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
+    if (error || !data.properties.email_otp) throw error || new Error('Missing local code')
+    const signedIn = await api('/auth/verify', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ email, token: data.properties.email_otp }),
+    })
+    if (!signedIn.ok || !(await json('/api/session')).data.signedIn)
+      throw new Error('Code sign-in did not restore the account')
+    console.log('One-sticker redraw, signed webhook replay, sign-out and code sign-in passed')
   }
   console.log(
     'PASS: 5 previews, 10 transparent stickers, ZIP download, private access, one paid order fulfilled once.',

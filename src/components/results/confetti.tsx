@@ -12,15 +12,7 @@ interface ConfettiPiece {
   shape: 'circle' | 'square'
 }
 
-// Green-based celebration colors
-const colors = [
-  '#0CC755', // primary green
-  '#10B981', // emerald
-  '#34D399', // lighter green
-  '#6EE7B7', // mint
-  '#FCD34D', // gold accent
-  '#60A5FA', // sky blue accent
-]
+const colors = ['#ff7960', '#e34c32', '#ffb4a2', '#69c69b', '#ffce4d', '#7cc6e4']
 
 export function Confetti() {
   const [pieces, setPieces] = useState<ConfettiPiece[]>([])

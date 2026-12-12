@@ -51,3 +51,23 @@ test('retries a purchased pack without reopening checkout', async ({ page }) => 
   await page.getByRole('button', { name: 'Retry purchased pack' }).click()
   await expect(page.getByRole('heading', { name: 'Making your stickers' })).toBeVisible()
 })
+
+test('a paid checkout return preserves the selection when sign-in has expired', async ({ page }) => {
+  await page.route(`**/api/generations/${generationId}/results`, route => route.fulfill({ status: 401, json: { code: 'NO_SESSION' } }))
+  await page.goto(resultsUrl)
+  await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/login\?next=/)
+  expect(new URL(page.url()).searchParams.get('next')).toBe(resultsUrl)
+})
+
+test('an exhausted retry offers a private email instead of another checkout', async ({ page }) => {
+  await page.route(`**/api/generations/${generationId}/results`, route => route.fulfill({
+    json: {
+      status: 'failed', packs: [], errors: [], totalStickersPerPack: 10,
+      orders: [{ ...packOrder, purchaseStatus: 'paid', jobStatus: 'failed', canRetry: false, supportEmail: 'help@example.com' }],
+    },
+  }))
+  await page.goto(resultsUrl)
+  await expect(page.getByRole('link', { name: /email support/i })).toHaveAttribute('href', /^mailto:help@example.com\?subject=.*order-1/)
+  await expect(page.getByRole('button', { name: /retry purchased|buy 10/i })).toHaveCount(0)
+})

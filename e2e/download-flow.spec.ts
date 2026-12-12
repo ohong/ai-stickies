@@ -14,6 +14,7 @@ const mockStickers = (packIndex: number) =>
     sequenceNumber: i + 1,
     imageUrl: mockStickerImages[i % mockStickerImages.length],
     emotion: ['Happy', 'Sad', 'Excited', 'Angry', 'Love', 'Sleepy', 'Cool', 'Surprised'][i],
+    editable: true,
     hasText: i % 3 === 0,
     textContent: i % 3 === 0 ? `Text ${i + 1}` : null,
   }))
@@ -140,6 +141,20 @@ test.describe('Download Flow - Results Page', () => {
     await expect(dialog).toBeVisible({ timeout: 5000 })
   })
 
+  test('editing a paid sticker blocks sharing stale text until changes are saved or discarded', async ({ page }) => {
+    await page.locator('img[alt="Happy"]').first().click()
+    const dialog = page.getByRole('dialog')
+    const download = dialog.getByRole('button', { name: 'Save image' })
+    await expect(download).toBeEnabled()
+    await dialog.getByText('Edit message').click()
+    await dialog.getByLabel('Sticker caption').fill('謝謝！')
+    await expect(download).toBeDisabled()
+    await expect(dialog.getByText(/before sharing/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Discard' }).click()
+    await expect(dialog.getByLabel('Sticker caption')).toHaveValue('Text 1')
+    await expect(download).toBeEnabled()
+  })
+
   test('modal shows sticker image, emotion, and navigation arrows', async ({ page }) => {
     // Click a sticker to open modal
     const firstSticker = page.locator('img[alt="Happy"]').first()
@@ -158,8 +173,11 @@ test.describe('Download Flow - Results Page', () => {
     await expect(nextBtn).toBeVisible()
 
     // Download button
-    const downloadBtn = dialog.getByRole('button', { name: /download sticker/i })
-    await expect(downloadBtn).toBeVisible()
+    const downloadBtn = dialog.getByRole('button', { name: /save image/i })
+    await expect(downloadBtn).toBeEnabled()
+    const saving = page.waitForEvent('download')
+    await downloadBtn.click()
+    expect((await saving).suggestedFilename()).toBe('AI-Stickies-Happy.png')
 
     // Shows position indicator like "#1 of 10"
     await expect(dialog.getByText(/#1 of 10/i)).toBeVisible()
@@ -233,11 +251,21 @@ test.describe('Download Flow - Results Page', () => {
       })
     })
 
-    await page.getByRole('button', { name: /^publish pack$/i }).first().click()
+    await page.route(`**/api/generations/${MOCK_GENERATION_ID}/results`, route => route.fulfill({
+      json: { ...mockResultsData, packs: mockResultsData.packs.map((pack, index) =>
+        index === 0 ? { ...pack, shareSlug: 'shared-chibi' } : pack) },
+    }))
+    const publish = page.getByRole('button', { name: /^publish pack$/i }).first()
+    await publish.click()
+    await expect(page.getByText(/Anyone can see and download/i)).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    expect(publishCalls).toBe(0)
+    await publish.click()
+    await page.getByRole('button', { name: 'Publish to gallery' }).click()
 
     await expect(page.getByRole('button', { name: /copy link/i })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'X' })).toHaveAttribute('href', /shared-chibi/)
-    await expect(page.getByRole('link', { name: 'LINE' })).toHaveAttribute('href', /shared-chibi/)
+    await expect(page.getByRole('link', { name: 'X', exact: true })).toHaveAttribute('href', /shared-chibi/)
+    await expect(page.getByRole('link', { name: 'LINE', exact: true })).toHaveAttribute('href', /shared-chibi/)
     await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /shared-chibi/)
     expect(publishCalls).toBe(1)
 
@@ -301,7 +329,7 @@ test.describe('Download Flow - Error State', () => {
     await expect(errorText).toBeVisible({ timeout: 10000 })
 
     // Back button should be available
-    const backBtn = page.getByRole('button', { name: /back to create/i })
+    const backBtn = page.getByRole('main').getByRole('link', { name: 'My stickers' })
     await expect(backBtn).toBeVisible()
   })
 
@@ -327,7 +355,7 @@ test.describe('Download Flow - Error State', () => {
     await expect(page.getByRole('heading', { name: /sticker pack generation failed/i })).toBeVisible()
     await expect(page.getByText(/we couldn.t finish this pack/i)).toBeVisible()
 
-    await page.getByRole('button', { name: /try again/i }).click()
+    await page.getByRole('link', { name: /try again/i }).click()
     await expect(page).toHaveURL(`/create/styles?generationId=${MOCK_GENERATION_ID}`)
   })
 })
@@ -356,7 +384,7 @@ test.describe('Download Flow - Navigation', () => {
 
     await page.waitForSelector('text=Your Sticker Packs Are Ready', { timeout: 15000 })
 
-    const createMoreBtn = page.getByRole('button', { name: /create more stickers/i })
+    const createMoreBtn = page.getByRole('link', { name: /create more stickers/i })
     await expect(createMoreBtn).toBeVisible()
   })
 })

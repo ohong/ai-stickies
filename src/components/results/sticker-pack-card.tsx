@@ -2,6 +2,8 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { StickerThumbnail, StickerThumbnailSkeleton } from './sticker-thumbnail'
+import { useLocale } from '@/app/components/locale-provider'
+import { styleLabel } from '@/src/lib/locale'
 import { DownloadPackButton } from './download-buttons'
 
 interface StickerData {
@@ -14,7 +16,6 @@ interface StickerData {
 }
 
 interface StickerPackCardProps {
-  packId: string
   styleName: string
   stickers: StickerData[]
   onStickerClick: (sticker: StickerData, index: number) => void
@@ -31,24 +32,24 @@ export function StickerPackCard({
   isDownloading,
   currentDownload,
 }: StickerPackCardProps) {
+  const { t } = useLocale()
   const sortedStickers = [...stickers].sort((a, b) => a.sequenceNumber - b.sequenceNumber)
 
   return (
     <Card className="overflow-hidden">
       <CardHeader className="px-4 sm:px-6 pb-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center flex-wrap justify-between gap-2">
           <div className="min-w-0">
             <CardTitle className="text-base sm:text-lg font-semibold text-foreground truncate">
-              {styleName}
+              {styleLabel(t, styleName)}
             </CardTitle>
-            <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">{stickers.length} stickers</p>
+            <p className="text-base text-muted-foreground tabular-nums">{t(`${stickers.length} stickers`, `${stickers.length} 張貼圖`, `${stickers.length}枚`)}</p>
           </div>
           {onDownload && <DownloadPackButton
             packName={styleName}
             onDownload={onDownload}
             isDownloading={isDownloading}
             currentDownload={currentDownload}
-            size="sm"
           />}
         </div>
       </CardHeader>

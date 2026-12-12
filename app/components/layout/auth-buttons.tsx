@@ -1,52 +1,30 @@
 'use client'
 
-import Image from 'next/image'
+import { useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { emailSignInMode } from '@/src/lib/config'
 import { useAuth } from '@/src/hooks/use-auth'
-import { Button } from '@/components/ui/button'
+import { useLocale } from '../locale-provider'
 
 export function AuthButtons() {
-  const { user, isLoading, isAuthenticated, signOut } = useAuth()
+  const { t } = useLocale()
+  const pathname = usePathname()
+  const { user, isLoading, signOut } = useAuth()
+  const [error, setError] = useState(false)
 
-  if (isLoading) {
-    return <div className="w-20 h-10" /> // Placeholder to prevent layout shift
-  }
-
-  if (isAuthenticated && user) {
-    return (
-      <div className="flex items-center gap-3">
-        <div className="hidden sm:flex items-center gap-2">
-          {user.user_metadata?.avatar_url ? (
-            <Image
-              src={user.user_metadata.avatar_url}
-              alt=""
-              width={28}
-              height={28}
-              className="size-7 rounded-full"
-            />
-          ) : (
-            <div className="size-7 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium text-primary">
-              {(user.email?.[0] ?? '?').toUpperCase()}
-            </div>
-          )}
-          <span className="text-sm text-muted-foreground max-w-[120px] truncate">
-            {user.user_metadata?.full_name ?? user.email}
-          </span>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={signOut}
-        >
-          Log out
-        </Button>
-      </div>
-    )
-  }
+  if (isLoading) return <div className="w-20 h-11" />
+  if (!user && (pathname === '/login' || emailSignInMode() === 'off')) return null
+  if (!user) return <Link className="account-link" href="/login">{t('Sign in', '登入', 'ログイン')}</Link>
 
   return (
-    <Button size="sm" asChild>
-      <Link href="/login">Sign in</Link>
-    </Button>
+    <div className="relative">
+      <button type="button" className="account-link" onClick={() => signOut().catch(() => setError(true))}>
+        {t('Sign out', '登出', 'ログアウト')}
+      </button>
+      {error && <p role="alert" className="absolute right-0 mt-2 w-48 rounded-xl bg-white p-3 text-destructive">
+        {t('Could not sign out. Please try again.', '登出失敗，請再試一次。', 'ログアウトできませんでした。もう一度お試しください。')}
+      </p>}
+    </div>
   )
 }
