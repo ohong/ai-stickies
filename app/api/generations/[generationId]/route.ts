@@ -13,6 +13,7 @@ interface GenerationSuccessResponse {
   generation: {
     id: string
     status: string
+    packStarted: boolean
     language: string
     createdAt: string
   }
@@ -70,16 +71,20 @@ export async function GET(
       )
     }
 
-    if (result.generation.status === 'processing') after(() => runStickerJobs(generationId))
+    const orders = user && ownsViaAuth ? await getPackOrders(generationId, user.id) : []
+    if (result.generation.status === 'processing' || orders.some(order => order.jobStatus === 'queued')) {
+      after(() => runStickerJobs(generationId))
+    }
     return NextResponse.json({
       generation: {
         id: result.generation.id,
         status: result.generation.status,
+        packStarted: !!result.generation.pack_generation_started_at,
         language: result.generation.language,
         createdAt: result.generation.created_at,
       },
       completedStyleIds: result.generation.sticker_packs?.filter((p: {ready:boolean}) => p.ready).map((p: {style_preview_id:string}) => p.style_preview_id),
-      orders: user && ownsViaAuth ? await getPackOrders(generationId, user.id) : [],
+      orders,
       checkoutAvailable: isStripeCheckoutConfigured(),
       previews: result.previews,
     })

@@ -2,9 +2,12 @@
 
 import Stripe from 'stripe'
 import { PACK_PRICE_CENTS, PACK_CURRENCY } from '../src/constants/pack-price'
-import { isStripeCheckoutConfigured } from '../src/lib/config'
+import { emailSignInMode, isStripeCheckoutConfigured } from '../src/lib/config'
 
 async function main() {
+  if (emailSignInMode() === 'off') {
+    throw new Error('Configure email sign-in before enabling paid packs')
+  }
   if (!isStripeCheckoutConfigured()) {
     throw new Error('Set the Stripe API key, webhook secret, and sticker pack Price ID for this environment')
   }

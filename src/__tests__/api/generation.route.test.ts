@@ -163,6 +163,7 @@ describe('GET /api/generations/[generationId]', () => {
     expect(response.status).toBe(200)
     expect(json.generation).toEqual({
       id: TEST_GENERATION_ID,
+      packStarted: false,
       status: 'completed',
       language: 'en',
       createdAt: '2026-01-15T10:00:00Z',

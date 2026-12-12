@@ -79,7 +79,7 @@ export async function GET(
     const repairs = jobs.filter(job => job.repair_pack_id)
     const activePackIds = new Set(jobs.filter(job => job.preview_id && !job.repair_pack_id && ['queued','running'].includes(job.status)).map(job => job.id))
     const repairPending = repairs.some(r => ['queued','running'].includes(r.status))
-    if (generation.status === 'processing' || repairPending) after(() => runStickerJobs(generationId))
+    if (generation.status === 'processing' || repairPending || activePackIds.size) after(() => runStickerJobs(generationId))
     // Get all sticker packs for this generation
     const { data: packRows, error: packsError } = await supabase
       .from('sticker_packs')

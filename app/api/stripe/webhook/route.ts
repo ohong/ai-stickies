@@ -1,9 +1,7 @@
 import { after, NextResponse } from 'next/server'
 import Stripe from 'stripe'
-import { validate as isUuid } from 'uuid'
+import { matchesPackOrder, recordPackPayment } from '@/src/lib/stripe/pack-payment'
 import { runStickerJobs } from '@/src/lib/services/generation-jobs.service'
-import { createAdminClient } from '@/src/lib/supabase/admin'
-import { PACK_PRICE_CENTS, PACK_CURRENCY } from '@/src/constants/pack-price'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -32,21 +30,18 @@ export async function POST(request: Request) {
     const session = event.data.object
     if (session.metadata?.app === 'ai-stickies' && session.payment_status === 'paid') {
       const orderId = session.metadata.order_id
-      if (!isUuid(orderId) || session.mode !== 'payment' ||
-          session.currency !== PACK_CURRENCY || session.amount_total !== PACK_PRICE_CENTS) {
+      if (!matchesPackOrder(session, orderId)) {
         console.error('Sticker pack payment does not match order', session.id)
         return NextResponse.json({ error: 'Payment does not match sticker pack order' }, { status: 400 })
       }
 
-      const { data: generationId, error } = await createAdminClient().rpc('fulfill_sticker_pack_order', {
-        p_order: orderId,
-        p_checkout: session.id,
-      })
-      if (error) {
+      try {
+        const generationId = await recordPackPayment(session, orderId)
+        if (generationId) after(() => runStickerJobs(generationId))
+      } catch (error) {
         console.error('Sticker pack order fulfillment failed', error)
         return NextResponse.json({ error: 'Order fulfillment failed' }, { status: 500 })
       }
-      if (generationId) after(() => runStickerJobs(generationId))
     }
   }
 

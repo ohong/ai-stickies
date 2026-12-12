@@ -3,6 +3,7 @@ import { validate as isUuid } from 'uuid'
 import { getAppUrl, isStripeCheckoutConfigured } from '@/src/lib/config'
 import { getUser } from '@/src/lib/services/auth.service'
 import { createAdminClient } from '@/src/lib/supabase/admin'
+import { checkoutState } from '@/src/lib/stripe/pack-payment'
 import { getStripe } from '@/src/lib/stripe/client'
 import { PACK_PRICE_CENTS, PACK_CURRENCY } from '@/src/constants/pack-price'
 
@@ -51,19 +52,18 @@ export async function POST(request: NextRequest) {
     const checkoutId = order.stripe_session_id
     if (checkoutId) {
       const existing = await stripe.checkout.sessions.retrieve(checkoutId, { expand: ['payment_intent'] })
-      if (existing.status === 'open' && existing.url) {
+      const state = checkoutState(existing)
+      if (state === 'open' && existing.url) {
         return NextResponse.json({ url: existing.url })
       }
-      const payment = typeof existing.payment_intent === 'object' ? existing.payment_intent : null
-      const paymentFailed = existing.payment_status !== 'paid' &&
-        (payment?.status === 'requires_payment_method' || payment?.status === 'canceled')
-      if (existing.status !== 'expired' && !paymentFailed) {
+      if (state !== 'unpaid') {
         return NextResponse.json({ error: 'Stripe is confirming your payment.', code: 'PAYMENT_PENDING' }, { status: 409 })
       }
     }
 
     const origin = getAppUrl()
     const selection = new URLSearchParams({ generationId, selected: previewId })
+    // Let Checkout detect the browser language. Retrying this order must reuse the same parameters.
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       adaptive_pricing: { enabled: false },

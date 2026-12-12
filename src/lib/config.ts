@@ -55,6 +55,12 @@ export const supabaseConfig = {
   serviceRoleKey: process.env.SUPABASE_SECRET_KEY ?? '',
 }
 
+export function emailSignInMode() {
+  const mode = process.env.NEXT_PUBLIC_EMAIL_SIGN_IN
+  if (mode === 'link' || mode === 'code' || mode === 'off') return mode
+  return process.env.NODE_ENV === 'production' ? 'off' : 'link'
+}
+
 // AI provider configuration
 export const aiConfig = {
   runwayApiKey: process.env.RUNWAY_API_KEY ?? process.env.RUNWAYML_API_SECRET ?? '',
@@ -95,13 +101,18 @@ export const stripeConfig = {
   webhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
 }
 
-export function isStripeCheckoutConfigured(): boolean {
-  const { STRIPE_SECRET_KEY = '', STRIPE_WEBHOOK_SECRET = '', STRIPE_STICKER_PACK_PRICE_ID = '', VERCEL_ENV } = process.env
+export function hasStripeReadKey(): boolean {
+  const { STRIPE_SECRET_KEY = '', VERCEL_ENV } = process.env
   const mode = STRIPE_SECRET_KEY.match(/^(?:sk|rk)_(live|test)_[a-zA-Z0-9_]+$/)?.[1]
     ?? (STRIPE_SECRET_KEY.startsWith('rkcs_test_') ? 'test' : undefined)
-  return Boolean(mode && /^whsec_[a-zA-Z0-9_]+$/.test(STRIPE_WEBHOOK_SECRET) &&
-    /^price_[a-zA-Z0-9]+$/.test(STRIPE_STICKER_PACK_PRICE_ID) &&
-    mode === (VERCEL_ENV === 'production' ? 'live' : 'test'))
+  return mode === (VERCEL_ENV === 'production' ? 'live' : 'test')
+}
+
+export function isStripeCheckoutConfigured(): boolean {
+  const { STRIPE_WEBHOOK_SECRET = '', STRIPE_STICKER_PACK_PRICE_ID = '' } = process.env
+  return emailSignInMode() !== 'off' && hasStripeReadKey() &&
+    /^whsec_[a-zA-Z0-9_]+$/.test(STRIPE_WEBHOOK_SECRET) &&
+    /^price_[a-zA-Z0-9]+$/.test(STRIPE_STICKER_PACK_PRICE_ID)
 }
 
 // Feature flags
