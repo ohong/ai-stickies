@@ -1,5 +1,3 @@
-import type { Language } from '@/src/types'
-
 /**
  * LINE Sticker Marketplace specifications
  * https://creator.line.me/en/guideline/sticker/
@@ -32,16 +30,6 @@ export const LINE_SPECS = {
 } as const
 
 export type LineAssetType = 'sticker' | 'main' | 'tab'
-
-export const SUPPORTED_FONTS: Record<Language, string> = {
-  en: 'sans-serif',
-  ja: 'Noto Sans JP',
-  'zh-TW': 'Noto Sans TC',
-  'zh-CN': 'Noto Sans SC',
-  th: 'Noto Sans Thai',
-  id: 'sans-serif',
-  ko: 'Noto Sans KR',
-}
 
 /**
  * Generate LINE sticker filenames

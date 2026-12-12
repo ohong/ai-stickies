@@ -167,22 +167,27 @@ function enrichPrompt(
   }
 }
 
-/**
- * Build fallback preview prompt without LLM
- */
+const previewScenes: Record<FidelityLevel, string> = {
+  chibi: 'A big hug. Enormous head, rosy cheeks, joyful closed crescent eyes, small hands hugging a plump coral heart. Cocoa brown contours and a touch of crayon texture.',
+  stylized: 'A little victory dance, both arms thrown high, a broad toothy grin and two confetti marks. Saturated retro comic inks, halftone shadow.',
+  high: 'A bright hello. Wave a hand beside the face with a tilted head, warm direct gaze and a natural smile. A carefully painted portrait.',
+  abstract: 'Laughing with eyes squeezed shut and one oversized tear of joy. Build the character from layered paper cutouts with strong color blocking.',
+  minimalist: 'Good night. Nestle a sleepy cheek against a big mint pillow. Use a few fluid ink strokes and one tiny crescent moon.',
+}
+
 function buildFallbackPreviewPrompt(
   styleConfig: StyleConfig,
   photoDescription: string,
   personalContext?: string
 ): string {
-  const base = `LINE sticker of ${photoDescription}`
-  const context = personalContext ? `, ${personalContext}` : ''
-  const styleAddition = STYLE_PROMPT_ADDITIONS[styleConfig.id] ?? ''
-
-  return buildStylePrompt(
-    styleConfig.id,
-    `${base}${context}, a small welcoming wave, a slightly tilted head and a warm look directly at the viewer, preserve the photo’s recognizable identity cues, ${styleAddition}${STICKER_BASE_REQUIREMENTS}`
-  )
+  return [
+    `Make one wordless ${styleConfig.name} messaging sticker of the reference subject.`,
+    previewScenes[styleConfig.id],
+    'Preserve age, hair, accessories, signature colors and distinctive features. For pets, use expressive paws and natural animal anatomy.',
+    'Fill the frame with the face and gesture, one bold silhouette, a narrow white die-cut rim and clear space around it. Transparent background. No type, speech balloons or logos.',
+    `Style details: ${photoDescription}`,
+    personalContext,
+  ].filter(Boolean).join(' ')
 }
 
 /**
@@ -231,7 +236,8 @@ export function buildPackStickerImagePrompt(
   return [
     `Draw one wordless ${styleName} messaging sticker. Preserve the reference character’s face, hair, signature colors and rendering style.`,
     `Change the pose and expression for this reaction: ${scene}.`,
-    'Use one clear gesture, a large readable face, strong silhouette and at most one oversized accent.',
+    'Replace all props from the preview. Use a large readable face, one clear gesture and only the prop needed for this reaction.',
+    'Keep the same white die-cut rim, with transparency outside it. For pets, use expressive paws and natural animal anatomy.',
     'Leave breathing room on every side. No lettering, scenery or sticker sheet.',
     characterContext,
   ].filter(Boolean).join(' ')

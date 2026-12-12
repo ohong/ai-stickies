@@ -47,6 +47,12 @@ function extractErrorMessage(
   return fallbackMessage || statusText || 'Request failed'
 }
 
+export class ApiError extends Error {
+  constructor(message: string, public readonly code?: string) {
+    super(message)
+  }
+}
+
 export async function parseApiResponse<T>(
   response: Response,
   fallbackMessage = 'Request failed'
@@ -54,7 +60,8 @@ export async function parseApiResponse<T>(
   const payload = await readResponseBody<T>(response)
 
   if (!response.ok) {
-    throw new Error(extractErrorMessage(payload, fallbackMessage, response.statusText))
+    const code = isRecord(payload) && typeof payload.code === 'string' ? payload.code : undefined
+    throw new ApiError(extractErrorMessage(payload, fallbackMessage, response.statusText), code)
   }
 
   if (payload === null) {

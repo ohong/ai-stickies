@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Blob } from 'node:buffer'
+import { readFileSync } from 'node:fs'
 import { cookies } from 'next/headers'
 import { createAdminClient } from '@/src/lib/supabase/admin'
 
@@ -71,7 +73,7 @@ function createMockSupabaseClient() {
     upload: vi.fn(),
     list: vi.fn(),
     download: vi.fn().mockResolvedValue({
-      data: new Blob(['fake-image'], { type: 'image/png' }),
+      data: new Blob([readFileSync('app/icon.png')], { type: 'image/png' }),
       error: null,
     }),
     remove: vi.fn(),

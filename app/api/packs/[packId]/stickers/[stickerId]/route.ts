@@ -1,4 +1,5 @@
 import { after } from 'next/server'
+import { isLocale } from '@/src/lib/locale'
 import { runStickerJobs } from '@/src/lib/services/generation-jobs.service'
 import {
   requirePackAccess,
@@ -34,6 +35,7 @@ export async function PATCH(
         { status: 400 }
       )
     const caption = body.caption.trim()
+    const language = isLocale(body.language) && body.language !== 'en' ? body.language : pack.generations.language
     const db = createAdminClient()
     const bucket = db.storage.from(storageConfig.stickerBucket)
     const art = await bucket.download(sticker.artwork_path)
@@ -41,14 +43,13 @@ export async function PATCH(
     const raw = Buffer.from(await art.data.arrayBuffer())
     const image = caption
       ? await compressImage(
-          await addTextOverlay(raw, caption, {
-            language: pack.generations.language,
-          }),
+          await addTextOverlay(raw, caption, { language }),
           300
         )
       : raw
     const path = `${pack.generation_id}/${pack.id}/${stickerId}-${crypto.randomUUID()}.png`
     const upload = await bucket.upload(path, image, {
+      metadata: { language },
       contentType: 'image/png',
     })
     if (upload.error) throw upload.error

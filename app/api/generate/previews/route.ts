@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
   if (error) {
     if (error.message === 'RATE_LIMIT_EXCEEDED')
       return NextResponse.json(
-        { error: 'Your 24-hour allowance is exhausted.' },
+        { error: 'Your 24-hour allowance is exhausted.', code: 'PREVIEW_LIMIT' },
         { status: 403 }
       )
     if (error.message === 'ACCESS_DENIED')

@@ -138,7 +138,7 @@ async function generateSinglePreview(
   // Build prompt for this style
   const prompt = generateSimplePreviewPrompt({
     style: input.fidelityLevel,
-    photoDescription: input.styleDescription ?? 'person in photo',
+    photoDescription: input.styleDescription || 'subject of the reference photo',
     personalContext: input.personalContext,
   })
 

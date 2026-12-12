@@ -61,5 +61,5 @@ export function getLanguageConfig(code: Language): LanguageConfig {
 }
 
 export function isValidLanguage(code: string): code is Language {
-  return code in LANGUAGES
+  return Object.hasOwn(LANGUAGES, code)
 }

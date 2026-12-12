@@ -7,6 +7,7 @@ import {
   type GeneratedStickerPrompt,
 } from './prompt.service'
 import { processForLine, compressImage } from './image-processing.service'
+import { isValidLanguage } from '../../constants/languages'
 import { addTextOverlay } from './text-overlay.service'
 import { ImagePollPending } from '../ai/image-poll-pending'
 import { ImageRequiresSupport } from '../ai/image-requires-support'
@@ -173,6 +174,14 @@ export async function repairSticker(
     style.preview_storage_path
   )
   if (error) throw error
+  // Edits can use a different script from the original pack. Read it before spending on the redraw.
+  let language = generation.language
+  if (sticker.text_content) {
+    const previous = await bucket.info(sticker.storage_path)
+    if (previous.error) throw previous.error
+    const editedLanguage = previous.data.metadata?.language
+    if (typeof editedLanguage === 'string' && isValidLanguage(editedLanguage)) language = editedLanguage
+  }
   const prompt = `Redraw this ${style.style_name} sticker. ${job.repair_instruction}. Expression: ${sticker.emotion}. Keep the character and illustration style of the reference. No lettering.`
   const result = await generateJobImage(job.id, 'repair', provider, {
     prompt,
@@ -184,9 +193,7 @@ export async function repairSticker(
   const art = await processForLine(Buffer.from(data, 'base64'))
   const image = sticker.text_content
     ? await compressImage(
-        await addTextOverlay(art, sticker.text_content, {
-          language: generation.language,
-        }),
+        await addTextOverlay(art, sticker.text_content, { language }),
         300
       )
     : art
@@ -195,6 +202,7 @@ export async function repairSticker(
     [prefix + '.png', image],
   ] as const) {
     const { error } = await bucket.upload(path, bytes, {
+      metadata: { language },
       contentType: 'image/png',
       upsert: true,
     })

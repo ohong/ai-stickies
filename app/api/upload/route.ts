@@ -92,7 +92,7 @@ export async function POST(
     }
 
     if (error instanceof UploadServiceError) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status })
     }
 
     console.error('Upload error:', error)

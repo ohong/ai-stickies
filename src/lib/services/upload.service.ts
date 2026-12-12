@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { createAdminClient } from '@/src/lib/supabase/admin'
 import { storageConfig } from '@/src/lib/config'
 import { getSignedUrl } from '@/src/lib/utils/storage'
@@ -38,14 +39,18 @@ export interface CompleteUploadResult {
 export class UploadServiceError extends Error {
   constructor(
     message: string,
-    public readonly status: number
+    public readonly status: number,
+    public readonly code?: string
   ) {
     super(message)
     this.name = 'UploadServiceError'
   }
 }
 
-function validateUploadMetadata({ fileSize, mimeType }: UploadMetadata): void {
+function validateUploadMetadata({ fileSize, mimeType, fileName }: UploadMetadata): void {
+  if (!Number.isSafeInteger(fileSize) || fileSize < 1 || typeof fileName !== 'string' || !fileName.trim()) {
+    throw new UploadServiceError('Invalid image details', 400)
+  }
   if (!storageConfig.allowedMimeTypes.includes(mimeType)) {
     throw new UploadServiceError(
       'Invalid file type. Please upload a JPG, PNG, or WebP image.',
@@ -59,6 +64,17 @@ function validateUploadMetadata({ fileSize, mimeType }: UploadMetadata): void {
       `File size must be less than ${storageConfig.maxUploadSizeMb}MB`,
       400
     )
+  }
+}
+
+async function checkImage(bytes: Uint8Array, mimeType: string) {
+  try {
+    const image = sharp(bytes, { limitInputPixels: 80_000_000 })
+    const { format } = await image.metadata()
+    if ('image/' + format !== mimeType) throw new Error('Mismatched photo format')
+    await image.resize(2, 2).raw().toBuffer()
+  } catch {
+    throw new UploadServiceError('Invalid image. Choose a readable JPG, PNG, or WebP photo.', 400)
   }
 }
 
@@ -120,7 +136,7 @@ function assertRemainingGenerations(session: Session): number {
   const remaining = getRemainingGenerations(session)
 
   if (remaining <= 0) {
-    throw new UploadServiceError('No generations remaining in this session', 403)
+    throw new UploadServiceError('No generations remaining in this session', 403, 'PREVIEW_LIMIT')
   }
 
   return remaining
@@ -176,6 +192,7 @@ async function getStoredObjectMetadata(
     fileSize,
   })
 
+  await checkImage(new Uint8Array(await data.arrayBuffer()), mimeType)
   return { mimeType, fileSize }
 }
 
@@ -230,7 +247,7 @@ async function persistUploadRecord(
 ): Promise<CompleteUploadResult> {
   const { session, sessionId, supabase } = context
 
-  if (!input.storagePath.startsWith(`${sessionId}/`)) {
+  if (typeof input.storagePath !== 'string' || !input.storagePath.startsWith(`${sessionId}/`)) {
     throw new UploadServiceError('Invalid upload path', 403)
   }
 
@@ -346,9 +363,10 @@ export async function uploadFile(file: File): Promise<CompleteUploadResult> {
     fileSize: file.size,
   })
 
-  await context.supabase.from('pending_uploads').insert({storage_path:storagePath}).throwOnError()
   const arrayBuffer = await file.arrayBuffer()
   const buffer = new Uint8Array(arrayBuffer)
+  await checkImage(buffer, file.type)
+  await context.supabase.from('pending_uploads').insert({storage_path:storagePath}).throwOnError()
 
   const { error } = await context.supabase.storage
     .from(storageConfig.uploadBucket)
