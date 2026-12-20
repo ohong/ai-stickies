@@ -22,7 +22,7 @@ SUPABASE_SECRET_KEY=your_service_role_key
 
 # Image generation
 # Set GEMINI_API_KEY when using Nano Banana 3.
-IMAGE_PROVIDER=runway
+IMAGE_PROVIDER=nano-banana-3
 GEMINI_API_KEY=
 RUNWAY_API_KEY=your_runway_key
 RUNWAY_IMAGE_ROUTER_ID=your_router_uuid
@@ -116,7 +116,16 @@ A customer chooses one preview and pays USD 9.99 for ten stickers in that style.
 4. Set `STRIPE_SUPPORT_EMAIL` to the account’s customer support address. Only signed-in buyers with a failed order see a link to it. The buyer reviews and sends the request in their email app.
 5. Set `CRON_SECRET` for scheduled worker recovery and cleanup. Redeploy to load the settings. Run `VERCEL_ENV=production bun run verify:payments` to verify the live price. Workers recover unattended jobs every five minutes. Cleanup runs daily.
 
-Use the local Supabase Docker stack and Stripe sandbox for test purchases. Production uses the existing AI Stickies Supabase project (`gyzryqugrswegbtrokzi`).
+Use an existing hosted development database and the Stripe sandbox for test purchases. Production uses the existing AI Stickies Supabase project (`gyzryqugrswegbtrokzi`).
+
+### Optional LINE Official Account
+
+Sticker editing, photo cutouts, PNG sharing, printing and [Creators Market ZIPs](./LINE_SPECS.md) work without a channel. The optional transfer sends a custom PNG in a private chat using the [Messaging API](https://developers.line.biz/en/docs/messaging-api/sending-messages/). LINE's [sticker definitions](https://developers.line.biz/en/docs/messaging-api/sticker-list/) accept listed IDs. Publishing a new set requires Creators Market review.
+
+1. In the existing LINE Official Account, enable Messaging API access. Set the server variables `LINE_BOT_ID` (including the leading @), `LINE_CHANNEL_SECRET` and `LINE_CHANNEL_ACCESS_TOKEN`. Also set the server-only `CRON_SECRET`. The interface shows transfers only when the three LINE values and the cleanup secret are present.
+2. Deploy and set the channel's webhook URL to `https://aistickies.com/api/line/webhook`. Verify the URL, enable webhooks and [webhook redelivery](https://developers.line.biz/en/docs/messaging-api/receiving-messages/#webhook-redelivery), and check existing automatic replies. Use a dedicated destination if the account already has a webhook.
+3. Confirm the scheduled request to `/api/cron/cleanup-sessions` succeeds with HTTP 200 using the configured bearer secret. Keep scheduled cleanup enabled. The handoff uses the existing private uploads bucket and pending upload cleanup. The one-time code expires after 15 minutes. On pickup, LINE receives URLs valid for 20 minutes. Never log code contents, signed URLs or webhook payloads.
+4. In a private chat, test the transfer on a device. Send the prefilled message to the account and check that the PNG arrives. Exercise expired codes and verify that a group chat cannot redeem a code. Local tests use a simulated transport and send no messages.
 
 ## Step 5: Start Dev Server
 

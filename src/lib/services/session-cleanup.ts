@@ -18,11 +18,20 @@ export async function cleanupExpiredSessions(): Promise<CleanupResult> {
   cutoffDate.setDate(cutoffDate.getDate() - sessionConfig.sessionTtlDays)
 
   try {
-    const { data: abandoned } = await supabase.rpc('claim_abandoned_uploads').throwOnError()
-    const paths = (abandoned as { storage_path: string }[]).map(row => row.storage_path)
-    if (paths.length) {
+    // claim_abandoned_uploads returns at most 100 files. LINE transfers reserve two files each.
+    let previousFirstPath: string | undefined
+    for (;;) {
+      const { data } = await supabase.rpc('claim_abandoned_uploads').throwOnError()
+      const paths = (data as { storage_path: string }[]).map(row => row.storage_path)
+      if (!paths.length) break
+      if (paths[0] === previousFirstPath) throw new Error('Abandoned upload cleanup made no progress')
+      previousFirstPath = paths[0]
       await removeStoragePaths(storageConfig.uploadBucket, paths)
-      await supabase.from('pending_uploads').delete().in('storage_path', paths).throwOnError()
+      // PostgREST sends the paths in the URL. A hundred encoded upload paths exceed 8 KiB.
+      for (let i = 0; i < paths.length; i += 50) {
+        await supabase.from('pending_uploads').delete().in('storage_path', paths.slice(i, i + 50)).throwOnError()
+      }
+      if (paths.length < 100) break
     }
     const { data: candidates, error: candidateError } = await supabase.rpc('claim_expired_sessions', { p_cutoff: cutoffDate.toISOString() })
 
