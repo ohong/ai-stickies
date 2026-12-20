@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 import { readFile, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
+import { artBounds } from '../src/lib/studio/matte'
 import { dryRunImage } from '../src/lib/ai/runway'
 import { generateImage, getImageProvider, resultToBase64 } from '../src/lib/ai/provider'
-import { processForLine } from '../src/lib/services/image-processing.service'
+import { ensureTransparency, processForLine } from '../src/lib/services/image-processing.service'
 
 const input = {
   prompt:
@@ -25,10 +26,16 @@ if (process.argv.includes('--live')) {
   const result = await generateImage(input)
   const { data } = await resultToBase64(result)
   const raw = Buffer.from(data, 'base64')
-  const rawAlpha = (await sharp(raw).stats()).channels[3]
-  const nativeTransparency = rawAlpha != null && rawAlpha.min < 255 && rawAlpha.max > 0
+  const pixels = await sharp(raw).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const nativeTransparency = artBounds(pixels.data, pixels.info.width, pixels.info.height).transparent
   if (provider === 'nano-banana-3' && !nativeTransparency)
     throw new Error('Nano Banana output did not contain visible artwork with native alpha')
+  if (nativeTransparency) {
+    const verified = await sharp(await ensureTransparency(raw)).raw().toBuffer()
+    if (!verified.equals(pixels.data)) throw new Error('Native transparency was altered')
+  }
+  const rawOutput = `/tmp/ai-stickies-${provider}-original.png`
+  await writeFile(rawOutput, raw)
   const image = await processForLine(raw)
   const output = `/tmp/ai-stickies-${provider}-smoke.png`
   await writeFile(output, image)
@@ -36,7 +43,10 @@ if (process.argv.includes('--live')) {
     model: result.model,
     credits: result.costCredits,
     usage: result.usage,
+    rawOutput,
     nativeTransparency,
+    clearPixels: pixels.data.filter((value,i) => i%4 === 3 && value === 0).length,
+    softPixels: pixels.data.filter((value,i) => i%4 === 3 && value > 0 && value < 255).length,
     elapsedSeconds: (Date.now() - started) / 1000,
     output,
   })

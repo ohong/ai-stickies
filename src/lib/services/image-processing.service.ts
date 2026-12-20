@@ -6,7 +6,8 @@
 import sharp from 'sharp'
 import { LINE_SPECS } from '@/src/constants/line-specs'
 import { STICKER_DIMENSIONS, MAIN_IMAGE_DIMENSIONS, TAB_IMAGE_DIMENSIONS } from '../../types/sticker'
-import { fetchImageAsBuffer, getBufferSizeKB, detectBackgroundColor } from '@/src/lib/utils/image'
+import { fetchImageAsBuffer, getBufferSizeKB } from '@/src/lib/utils/image'
+import { artBounds, clearBackdrop } from '@/src/lib/studio/matte'
 
 export interface ProcessingOptions {
   width?: number
@@ -38,92 +39,46 @@ export async function processForLine(
 ): Promise<Buffer> {
   const opts = { ...DEFAULT_OPTIONS, ...options }
 
-  console.log(`[image-processing] Starting LINE sticker processing`)
-
-  // Load image from buffer or URL
-  let imageBuffer: Buffer
-  if (typeof input === 'string') {
-    console.log(`[image-processing] Fetching image from URL`)
-    imageBuffer = await fetchImageAsBuffer(input)
-  } else {
-    imageBuffer = input
+  const source = typeof input === 'string' ? await fetchImageAsBuffer(input) : input
+  const { data, info, rect, inset } = await stickerPixels(source)
+  const margin = LINE_SPECS.sticker.marginPx
+  const width = Math.min(opts.width ?? 370, LINE_SPECS.sticker.maxWidth) & ~1
+  const height = Math.min(opts.height ?? 320, LINE_SPECS.sticker.maxHeight) & ~1
+  if (width <= margin * 2 || height <= margin * 2) throw new Error('Invalid sticker dimensions')
+  if (info.width === width && info.height === height && inset >= margin) {
+    const original = sharp(data, { raw: info }).withMetadata({ density: 72 })
+    return encodeLinePng(original, opts.maxSizeKB ?? 300)
   }
-
-  console.log(`[image-processing] Input size: ${getBufferSizeKB(imageBuffer).toFixed(1)}KB`)
-
-  // Get original dimensions for logging
-  const metadata = await sharp(imageBuffer).metadata()
-  console.log(`[image-processing] Original dimensions: ${metadata.width}x${metadata.height}`)
-
-  imageBuffer = await ensureTransparency(imageBuffer)
-
-  // Resize after removing the edge-connected background.
-  const pipeline = sharp(imageBuffer)
-    .ensureAlpha()
-    .resize({
-      width: opts.width,
-      height: opts.height,
-      fit: opts.maintainAspectRatio ? 'inside' : 'fill',
-      withoutEnlargement: false, // Allow upscaling if needed
+  const background = { r: 0, g: 0, b: 0, alpha: 0 }
+  const image = sharp(data, { raw: info })
+    .extract(rect)
+    .resize(width - margin * 2, height - margin * 2, {
+      fit: opts.maintainAspectRatio ? 'contain' : 'fill', background,
     })
-    .png({ compressionLevel: 9 })
-
-  let result = await pipeline.toBuffer()
-  console.log(`[image-processing] After resize: ${getBufferSizeKB(result).toFixed(1)}KB`)
-
-  // If still too large, progressively reduce quality
-  if (opts.maxSizeKB && result.length > opts.maxSizeKB * 1024) {
-    result = await compressToSize(imageBuffer, opts)
-  }
-
-  const alpha = (await sharp(result).stats()).channels[3]
-  if (!alpha || alpha.min === 255 || alpha.max === 0) throw new Error('Sticker lacks visible artwork on a transparent background')
-  console.log(`[image-processing] Final size: ${getBufferSizeKB(result).toFixed(1)}KB`)
-  return result
+    .extend({ top: margin, bottom: margin, left: margin, right: margin, background })
+    .withMetadata({ density: 72 })
+  return encodeLinePng(image, opts.maxSizeKB ?? 300)
 }
 
-/**
- * Compress image to target size with quality reduction
- */
-async function compressToSize(
-  imageBuffer: Buffer,
-  options: ProcessingOptions
-): Promise<Buffer> {
-  const maxBytes = (options.maxSizeKB ?? 300) * 1024
-  let width = options.width ?? STICKER_DIMENSIONS.width
-  let height = options.height ?? STICKER_DIMENSIONS.height
+async function encodeLinePng(image: sharp.Sharp, maxSizeKB: number) {
+  const limit = Math.min(300,maxSizeKB) * 1024
+  const png = await image.png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer()
+  if (png.length <= limit) return png
 
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const result = await sharp(imageBuffer)
-      .resize({
-        width,
-        height,
-        fit: options.maintainAspectRatio ? 'inside' : 'fill',
-        withoutEnlargement: true,
-      })
-      .png({
-        compressionLevel: 9,
-        adaptiveFiltering: true,
-      })
-      .toBuffer()
-
-    if (result.length <= maxBytes) {
-      return result
+  // LINE requires RGB. Reduce colour precision only, leaving every alpha value unchanged.
+  const {data, info} = await sharp(png).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject: true})
+  const rgb = Buffer.from(data)
+  for (const levels of [127, 63, 31, 15, 7]) {
+    const palette = Uint8Array.from({length:256}, (_, v) => Math.round(255 * Math.round(v * levels / 255) / levels))
+    for (let i = 0; i < data.length; i+=4) {
+      rgb[i] = palette[data[i]]
+      rgb[i+1] = palette[data[i+1]]
+      rgb[i+2] = palette[data[i+2]]
     }
-
-    width = Math.max(2, Math.floor(width * 0.9))
-    height = Math.max(2, Math.floor(height * 0.9))
+    const smaller = await sharp(rgb,{raw:info}).withMetadata({density:72}).png({compressionLevel:9}).toBuffer()
+    if (smaller.length <= limit) return smaller
   }
-
-  return sharp(imageBuffer)
-    .resize({
-      width,
-      height,
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .png({ compressionLevel: 9, adaptiveFiltering: true })
-    .toBuffer()
+  throw new Error('Sticker exceeds the LINE image size limit')
 }
 
 /**
@@ -138,6 +93,7 @@ export async function createMainImage(stickerBuffer: Buffer): Promise<Buffer> {
       fit: 'contain',
       background: { r: 0, g: 0, b: 0, alpha: 0 },
     })
+    .withMetadata({ density: 72 })
     .png({ compressionLevel: 9 })
     .toBuffer()
 }
@@ -281,103 +237,22 @@ export async function getImageMetadata(buffer: Buffer) {
   }
 }
 
-/**
- * Ensure transparent background by removing solid backgrounds
- * Detects and removes white or solid color backgrounds
- *
- * @param buffer - Source image buffer
- * @param tolerance - Color matching tolerance (0-255, default 20)
- * @returns Buffer with transparent background
- */
-export async function ensureTransparency(
-  buffer: Buffer,
-  tolerance: number = 20
-): Promise<Buffer> {
-  console.log(`[image-processing] Ensuring transparency (tolerance: ${tolerance})`)
-
-  const metadata = await sharp(buffer).metadata()
-
-  if (metadata.hasAlpha && !(await sharp(buffer).stats()).isOpaque) {
-    return sharp(buffer).png().toBuffer()
+async function stickerPixels(buffer: Buffer, tolerance?: number) {
+  const { data, info } = await sharp(buffer, { limitInputPixels: 16_777_216 })
+    .rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const { width, height } = info
+  let bounds = artBounds(data, width, height)
+  if (!bounds.transparent) {
+    clearBackdrop(data, width, height, tolerance)
+    bounds = artBounds(data, width, height)
+    if (!bounds.transparent) throw new Error('Sticker requires a transparent background')
   }
+  return { data, info, rect: bounds.rect, inset: bounds.inset }
+}
 
-  // Detect background color from corners
-  const bgColor = await detectBackgroundColor(buffer)
-
-  if (!bgColor) {
-    console.log(`[image-processing] No uniform background detected, adding alpha channel only`)
-    return sharp(buffer).ensureAlpha().png().toBuffer()
-  }
-
-  console.log(`[image-processing] Detected background color: rgb(${bgColor.r}, ${bgColor.g}, ${bgColor.b})`)
-
-  // Check if it's a white-ish background or solid gray
-  const isWhiteBg = bgColor.r > 240 && bgColor.g > 240 && bgColor.b > 240
-  const isSolidBg = bgColor.r === bgColor.g && bgColor.g === bgColor.b
-
-  if (isWhiteBg || isSolidBg) {
-    // Remove the background color by making it transparent
-    // Use raw pixel manipulation for precise control
-    const { data, info } = await sharp(buffer)
-      .toColourspace('srgb')
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true })
-
-    const pixels = new Uint8Array(data)
-
-    // Flood only from the image boundary. White eyes, teeth and clothing stay opaque.
-    const visited = new Uint8Array(info.width * info.height)
-    const queue = new Int32Array(info.width * info.height)
-    let head = 0
-    let tail = 0
-    const enqueue = (x: number, y: number) => {
-      if (x < 0 || y < 0 || x >= info.width || y >= info.height) return
-      const index = y * info.width + x
-      if (visited[index]) return
-      visited[index] = 1
-      const offset = index * 4
-      if (pixels[offset + 3] === 0 || (
-        Math.abs(pixels[offset] - bgColor.r) <= tolerance &&
-        Math.abs(pixels[offset + 1] - bgColor.g) <= tolerance &&
-        Math.abs(pixels[offset + 2] - bgColor.b) <= tolerance
-      )) queue[tail++] = index
-    }
-    for (let x = 0; x < info.width; x++) {
-      enqueue(x, 0)
-      enqueue(x, info.height - 1)
-    }
-    for (let y = 0; y < info.height; y++) {
-      enqueue(0, y)
-      enqueue(info.width - 1, y)
-    }
-    while (head < tail) {
-      const index = queue[head++]
-      pixels[index * 4 + 3] = 0
-      const x = index % info.width
-      const y = Math.floor(index / info.width)
-      enqueue(x - 1, y)
-      enqueue(x + 1, y)
-      enqueue(x, y - 1)
-      enqueue(x, y + 1)
-    }
-
-    const result = await sharp(Buffer.from(pixels), {
-      raw: {
-        width: info.width,
-        height: info.height,
-        channels: 4,
-      },
-    })
-      .png()
-      .toBuffer()
-
-    console.log(`[image-processing] Background removed`)
-    return result
-  }
-
-  // No solid background to remove, just ensure alpha
-  return sharp(buffer).ensureAlpha().png().toBuffer()
+export async function ensureTransparency(buffer: Buffer, tolerance?: number): Promise<Buffer> {
+  const { data, info } = await stickerPixels(buffer, tolerance)
+  return sharp(data, { raw: info }).png().toBuffer()
 }
 
 /**
@@ -391,77 +266,8 @@ export async function compressImage(
   buffer: Buffer,
   maxSizeKB: number
 ): Promise<Buffer> {
-  const initialSize = getBufferSizeKB(buffer)
-  console.log(`[image-processing] Compressing from ${initialSize.toFixed(1)}KB to under ${maxSizeKB}KB`)
-
-  if (initialSize <= maxSizeKB) {
-    console.log(`[image-processing] Already under size limit`)
-    return buffer
-  }
-
-  let result = buffer
-  let compressionLevel = 6 // Start with moderate compression (0-9)
-
-  // Try increasing compression
-  while (getBufferSizeKB(result) > maxSizeKB && compressionLevel < 9) {
-    compressionLevel++
-    result = await sharp(buffer)
-      .png({
-        compressionLevel,
-        effort: 10,
-        palette: false,
-      })
-      .toBuffer()
-
-    console.log(`[image-processing] Compression level ${compressionLevel}: ${getBufferSizeKB(result).toFixed(1)}KB`)
-  }
-
-  // If still too large, try palette-based compression
-  if (getBufferSizeKB(result) > maxSizeKB) {
-    console.log(`[image-processing] Trying palette-based compression`)
-    result = await sharp(buffer)
-      .png({
-        compressionLevel: 9,
-        effort: 10,
-        palette: true,
-        colors: 256,
-      })
-      .toBuffer()
-
-    console.log(`[image-processing] Palette compression: ${getBufferSizeKB(result).toFixed(1)}KB`)
-  }
-
-  // If still too large, reduce dimensions
-  if (getBufferSizeKB(result) > maxSizeKB) {
-    console.log(`[image-processing] Reducing dimensions to meet size limit`)
-    const metadata = await sharp(buffer).metadata()
-    let scale = 0.9
-
-    while (getBufferSizeKB(result) > maxSizeKB && scale > 0.5) {
-      const newWidth = Math.round((metadata.width || STICKER_DIMENSIONS.width) * scale)
-      const newHeight = Math.round((metadata.height || STICKER_DIMENSIONS.height) * scale)
-
-      result = await sharp(buffer)
-        .resize(newWidth, newHeight, { fit: 'inside' })
-        .png({
-          compressionLevel: 9,
-          effort: 10,
-          palette: true,
-          colors: 256,
-        })
-        .toBuffer()
-
-      console.log(`[image-processing] Scale ${(scale * 100).toFixed(0)}%: ${getBufferSizeKB(result).toFixed(1)}KB`)
-      scale -= 0.1
-    }
-  }
-
-  const finalSize = getBufferSizeKB(result)
-  if (finalSize > maxSizeKB) {
-    console.warn(`[image-processing] Could not compress below ${maxSizeKB}KB, final size: ${finalSize.toFixed(1)}KB`)
-  }
-
-  return result
+  if (buffer.length <= Math.min(300,maxSizeKB)*1024) return buffer
+  return encodeLinePng(sharp(buffer).withMetadata({ density: 72 }),maxSizeKB)
 }
 
 /**
@@ -550,14 +356,5 @@ export async function convertToWebP(
  * @returns Resized PNG buffer at 370x320
  */
 export async function resizeForMarketplace(buffer: Buffer): Promise<Buffer> {
-  const alpha = (await sharp(buffer).stats()).channels[3]
-  if (!alpha || alpha.min === 255 || alpha.max === 0) throw new Error('LINE requires visible artwork on a transparent background')
-  const margin = LINE_SPECS.sticker.marginPx
-  const background = {r:0,g:0,b:0,alpha:0}
-  return sharp(buffer)
-    .resize(LINE_SPECS.sticker.maxWidth - 2*margin, LINE_SPECS.sticker.maxHeight - 2*margin, {fit:'contain',background})
-    .extend({top:margin,bottom:margin,left:margin,right:margin,background})
-    .withMetadata({density:72})
-    .png({compressionLevel:9})
-    .toBuffer()
+  return processForLine(buffer)
 }

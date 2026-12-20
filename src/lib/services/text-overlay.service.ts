@@ -60,11 +60,11 @@ export async function addTextOverlay(
     .joinChannel(mask, { raw: { width: w, height: h, channels: 1 } })
     .png().toBuffer()
   const stickerText = await sharp(rim).composite([{ input: padded }]).png().toBuffer()
-  const artHeight = height - h - marginPx
+  const artHeight = height - h - marginPx * 2
   const art = await sharp(buffer).resize(width, artHeight, { fit: 'contain', background }).png().toBuffer()
   return sharp({ create: { width, height, channels: 4, background } })
     .composite([
-      { input: art, top: 0, left: 0 },
-      { input: stickerText, top: artHeight, left: Math.floor((width - w) / 2) },
-    ]).png().toBuffer()
+      { input: art, top: marginPx, left: 0 },
+      { input: stickerText, top: artHeight + marginPx, left: Math.floor((width - w) / 2) },
+    ]).withMetadata({ density: 72 }).png().toBuffer()
 }

@@ -25,9 +25,13 @@ export const LINE_SPECS = {
   pack: {
     minStickers: 8,
     maxStickers: 40,
-    defaultStickers: 10,
+    counts: [8, 16, 24, 32, 40],
   },
 } as const
+
+export function isLineCount(count: number) {
+  return LINE_SPECS.pack.counts.some(size => size === count)
+}
 
 export type LineAssetType = 'sticker' | 'main' | 'tab'
 

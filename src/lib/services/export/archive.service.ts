@@ -1,6 +1,5 @@
 import archiver from 'archiver'
 import { Readable } from 'node:stream'
-import sharp from 'sharp'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '../../supabase/admin'
 import { storageConfig, generationConfig } from '../../config'
@@ -75,38 +74,21 @@ export async function packArchive(
     }
   }
   const files = await loadPackFiles(pack)
-  let stickers = files
-  if (marketplace) {
-    const ids = Array.isArray(selection) ? selection : files.slice(0, 8).map((s) => s.id)
-    stickers = await Promise.all(
-      ids.map(async (id, index) => {
-        const sticker = files.find((s) => s.id === id)
-        if (!sticker)
-          throw new AuthorizationError(
-            'Unknown sticker selection.',
-            400,
-            'SELECTION'
-          )
-        const buffer = await resizeForMarketplace(sticker.buffer)
-        const stats = await sharp(buffer).stats()
-        if (
-          stats.isOpaque ||
-          stats.channels[3]?.max === 0 ||
-          buffer.length > 1_000_000
-        )
-          throw new AuthorizationError(
-            'A sticker failed LINE image validation.',
-            422,
-            'INVALID_IMAGE'
-          )
-        return {
-          ...sticker,
-          buffer: Buffer.from(buffer),
-          sequenceNumber: index + 1,
-        }
-      })
-    )
-  }
+  const selected = Array.isArray(selection) && marketplace
+    ? selection.map((id) => files.find((file) => file.id === id)!)
+    : files.slice(0, 8)
+  const stickers = !marketplace ? files : await Promise.all(selected.map(async (sticker, index) => {
+    try {
+      const buffer = await resizeForMarketplace(sticker.buffer)
+      return { ...sticker, buffer, sequenceNumber: index + 1 }
+    } catch {
+      throw new AuthorizationError(
+        'A sticker failed LINE image validation. Choose a different sticker.',
+        422,
+        'INVALID_IMAGE'
+      )
+    }
+  }))
   const [mainImage, tabImage] = await Promise.all([
     createMainImageComposite(stickers.slice(0, 4).map((s) => s.buffer)),
     createTabImage(stickers[0].buffer),

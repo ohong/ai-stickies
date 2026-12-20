@@ -3,6 +3,7 @@
  * Creates LINE-compatible pack archives
  */
 
+import { isLineCount } from '@/src/constants/line-specs'
 import archiver from 'archiver'
 import type { Sticker } from '../../types/database'
 import type { Platform } from '@/src/constants/platform-specs'
@@ -78,7 +79,7 @@ export async function createMarketplaceZip(input: PackZipInput): Promise<Buffer>
     throw new Error('main.png and tab.png required for marketplace ZIP')
   }
 
-  if (![8,16,24,32,40].includes(stickers.length)) {
+  if (!isLineCount(stickers.length)) {
     throw new Error('Invalid LINE sticker count')
   }
 
