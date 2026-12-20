@@ -61,10 +61,12 @@ pack.zip
 └── ...
 ```
 
-## AI Stickies Compliance
+## Export from AI Stickies
 
-✅ Outputs 370×320px PNG with transparency
-✅ 10px content margin enforced
-✅ Bold outlines for small-size visibility
-✅ Conversation-appropriate expressions
-✅ Proper ZIP structure for submission
+Use **Make 8 replies** under a photo cutout or AI drawing. Edit the captions or themes, then choose **LINE ZIP**. To combine designs, use **Keep in album**, open **My album**, and select 8, 16, 24, 32 or 40 items in order. The first item supplies the cover and chat icon. Clear browser data only after downloading your work.
+
+The USD 9.99 pack contains 10 distinct AI reactions. Use its marketplace export to select eight, or download all ten for personal use. The full download also includes metadata and cannot be submitted as a LINE set.
+
+AI Stickies requests [transparent PNGs from Nano Banana 3](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3). The export pipeline checks visible and transparent pixels, preserves native alpha and limits individual stickers to 300 KB. Camera photos use a separate on-device cutout. For older flat backgrounds, only pixels connected to the outer edge are removed.
+
+Submit the ZIP for review through [LINE Creators Market](https://creator.line.me/en/howto/). LINE controls approval. Sharing a PNG or receiving it through the [Messaging API](https://developers.line.biz/en/docs/messaging-api/message-types/#image-message) delivers an image in chat. It does not install a sticker pack.

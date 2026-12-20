@@ -2,6 +2,7 @@ import { Header } from './components/layout/header'
 import { Footer } from './components/layout/footer'
 import { Hero } from './components/landing/hero'
 import { ChatDemo } from './components/landing/chat-demo'
+import { StickerSamples } from './components/landing/sticker-samples'
 import { Features } from './components/landing/features'
 import { FAQ } from './components/landing/faq'
 import { getLocale } from '@/src/lib/server-locale'
@@ -25,7 +26,8 @@ export default function Home() {
     <>
       <Header />
       <main id="main-content" className="landing">
-        <Hero checkoutAvailable={checkoutAvailable} />
+        <Hero />
+        <StickerSamples />
         <Features />
         <ChatDemo />
         <FAQ checkoutAvailable={checkoutAvailable} />

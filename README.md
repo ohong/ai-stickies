@@ -1,26 +1,10 @@
 # AI Stickies
 
-**Turn any selfie into personalized messaging stickers in seconds.**
+Turn a photo into eight editable stickers for LINE. Try a [sample pack](https://aistickies.com/create/styles?example=garden&set=1) or [cut out a photo](https://aistickies.com/create/instant) on your device. Switch between English, Traditional Chinese and Japanese. Choose everyday replies or messages for family, friends, work or a partner.
 
-Upload a photo and preview five styles for free. Choose one style and buy a pack of 10 personalized stickers for $9.99. Download individual stickers or export a set for LINE Creators Market and other messaging platforms.
-
-## Why Stickers?
-
-Messaging stickers are a $1B+ market hiding in plain sight. LINE alone generates $200M+ annually from stickers, with 1 billion+ sent daily across Asia. WhatsApp, WeChat, and KakaoTalk serve billions more users hungry for personal expression.
-
-The problem? Creating stickers today requires illustration skills or expensive commissions. Existing AI image generators produce photorealistic outputs—not the cute, kawaii aesthetic that dominates sticker culture.
-
-AI Stickies bridges this gap: **Bitmoji-style personalization powered by state-of-the-art image generation.**
-
-## The Opportunity
-
-We're starting with LINE's 200M+ users in Japan, Taiwan, Thailand, and Indonesia. From there, we expand to:
-
-- **WhatsApp** (2B+ users)
-- **WeChat** (1.3B+ users)  
-- **KakaoTalk** (50M+ users in Korea)
-
-Each platform has unique sticker formats and cultural preferences—but the core technology is the same. One generation engine, multiple distribution channels.
+- Use any of 100 themes for free. Upload a photo for five AI previews if you want a drawing. When checkout is available, a one-time $9.99 purchase includes ten different reactions in one drawing style.
+- Share transparent PNGs or use the [LINE Creators Market ZIP](docs/LINE_SPECS.md) for sets of 8, 16, 24, 32 or 40. Publishing requires LINE review. The optional [LINE Official Account connection](docs/SETUP.md#optional-line-official-account) can return individual images in a private chat.
+- Keep an album in your browser, save printable sheets, and export wallpapers or images for photo widgets. Download copies before clearing browser data.
 
 ## Tech Stack
 
