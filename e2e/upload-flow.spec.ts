@@ -274,6 +274,7 @@ test('a Traditional Chinese visitor makes a free sticker and keeps it when chang
   await mockUploadApi(page)
   let id = ''
   let language = ''
+  let direction = ''
   let checkoutCalls = 0
   await page.route('**/api/stripe/checkout', route => {
     checkoutCalls++
@@ -283,6 +284,7 @@ test('a Traditional Chinese visitor makes a free sticker and keeps it when chang
     const body = route.request().postDataJSON()
     id = body.generationId
     language = body.language
+    direction = body.styleDescription
     return route.fulfill({ status: 202, json: { generationId: id } })
   })
   await page.route('**/api/generations/*', route => route.fulfill({
@@ -299,12 +301,18 @@ test('a Traditional Chinese visitor makes a free sticker and keeps it when chang
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW')
   await expect(page.getByRole('button', { name: /選擇照片/ })).toBeEnabled()
   await page.locator('input[type="file"]').setInputFiles('public/art/portrait.webp')
+  const style = page.getByRole('combobox', { name: '繪畫風格' })
+  await expect(style.locator('option')).toHaveCount(25)
+  await style.selectOption({label: '絨毛玩偶'})
   await page.getByText(/自訂貼圖/).click()
+  await page.getByRole('textbox', {name:'喜歡的畫風'}).fill('戴紅帽子')
   await expect(page.getByText('選好貼圖後，就可以加上文字。')).toBeVisible()
   await expect(page.getByText('貼圖文字語言')).toHaveCount(0)
   await page.getByRole('button', { name: '免費試做貼圖' }).click()
   await expect(page.getByRole('heading', { name: '選一張喜歡的貼圖' })).toBeVisible()
   expect(language).toBe('zh-TW')
+  expect(direction).toContain('plush toy')
+  expect(direction).toContain('戴紅帽子')
   await expect(page.getByRole('button', { name: '儲存圖片' })).toBeEnabled()
   await page.getByRole('combobox', { name: '語言' }).selectOption('ja')
   await expect(page.getByRole('radio', { name: 'ちびキャラ' })).toBeChecked()

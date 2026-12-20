@@ -2,6 +2,15 @@ import Link from 'next/link'
 import Image from 'next/image'
 
 const paths = {
+  heart: 'M12 21S2 15 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 7-10 13-10 13Z',
+  folder: 'M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2ZM3 10h18',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  grid: 'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
+  colors: 'M12 3a9 9 0 0 0 0 18c5 0-1-6 4-6h1a4 4 0 0 0 4-4c0-4-4-8-9-8ZM7 11h.7M10 7h.7M15 8h.7M8 15h.7',
+  flip: 'M12 2v20M3 18h5V6ZM21 18h-5V6Z',
+  eraser: 'M3 14 14 3q1-1 2 0l5 5q1 1 0 2L10 21H8l-5-5q-1-1 0-2ZM9 8l7 7M9 21h12',
+  trash: 'M3 6h18M6 6l1 14h10l1-14M10 6V3h4v3M10 10v6m4-6v6',
+  print: 'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6Zm11-3h1',
   photo: 'M3 6q0-2 2-2h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2Z M3 16l5-5 5 5 3-3 5 5 M16 8.5a1.3 1.3 0 1 1-2.6 0 1.3 1.3 0 1 1 2.6 0',
   camera: 'M3 9q0-2 2-2h2l2-3h6l2 3h2q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   globe: 'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2C6 7 6 17 12 22c6-5 6-15 0-20',

@@ -183,8 +183,6 @@ h1, .heading { font-family: var(--heading); font-weight: 600; letter-spacing: -.
   display: block; object-fit: contain; width: auto; margin: 0 auto;
   height: clamp(185px, 28svh, 290px); max-width: 100%; filter: drop-shadow(0 4px 3px #3f1a0b19);
 }
-.quick-caption { margin: 0 auto 12px; max-width: 352px; }
-.quick-caption summary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; list-style: none; overflow-wrap: anywhere; }
 .send-actions { display: flex; gap: 10px 14px; justify-content: center; flex-wrap: wrap; }
 .share-action { background: #008443; }
 .share-action:hover:not(:disabled) { background: #006e37; }
@@ -193,5 +191,4 @@ h1, .heading { font-family: var(--heading); font-weight: 600; letter-spacing: -.
   .big-sticker { height: clamp(170px, 26svh, 255px); }
   .send-actions :is(.action,.quiet-action) { font-size: 1rem; padding-inline: 16px; }
   .send-hint { font-size: 1rem; }
-  .quick-caption { margin-block: 3px 8px; }
 }

@@ -109,6 +109,30 @@ test.describe('Choose a sticker style', () => {
     await expect(checkout).toBeEnabled()
   })
 
+  test('a visible style can still be bought when the editor cannot fetch its bytes', async ({ page }) => {
+    await page.route('**/art/previews/*.png', route =>
+      route.request().resourceType() === 'fetch' ? route.abort() : route.continue()
+    )
+    await page.goto(stylesUrl)
+    await page.getByRole('radio').first().check()
+    await expect(page.getByRole('link', { name: 'Open original' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Buy 10 stickers · $9.99' })).toBeEnabled()
+  })
+
+  test('an older image can still be saved and purchased without browser canvas export', async ({page}) => {
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.toBlob = function (callback) { callback(null) }
+    })
+    await page.goto(stylesUrl)
+    await page.getByRole('radio').first().check()
+    await expect(page.getByText('Editing is unavailable.', {exact:false})).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Buy 10 stickers · $9.99' })).toBeEnabled()
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', {name:'Save image'}).click()
+    const info = await sharp(await (await download).path()).metadata()
+    expect(info.hasAlpha).toBe(true)
+  })
+
   test('shows previews and access to purchased work when checkout is unavailable', async ({ page }) => {
     await mockGenerationApi(page, {
       checkoutAvailable: false,
@@ -159,6 +183,9 @@ test('sample captions are part of the PNG and clearing restores the original ima
   await expect(page.getByRole('radio')).toHaveCount(5)
   await expect(page.getByRole('button', { name: /Buy 10 stickers/ })).toHaveCount(0)
   await page.getByRole('radio', { name: 'Chibi style' }).check()
+  const initial = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save image' }).click()
+  const baseline = await sharp(await (await initial).path()).raw().toBuffer()
   await page.getByText('Add a message').click()
   await page.getByRole('textbox', { name: 'Message' }).fill('晚安，明天見！')
   await page.getByRole('radio', { name: 'Minimalist style' }).check()
@@ -176,8 +203,9 @@ test('sample captions are part of the PNG and clearing restores the original ima
   await page.getByRole('button', { name: 'Clear message' }).click()
   const original = page.waitForEvent('download')
   await save.click()
-  const restored = await sharp(await (await original).path()).metadata()
-  expect([restored.width, restored.height]).toEqual([320, 320])
+  const restored = sharp(await (await original).path())
+  expect(await restored.metadata()).toMatchObject({width:370,height:320,hasAlpha:true})
+  expect((await restored.raw().toBuffer()).equals(baseline)).toBe(true)
 })
 
 test('native share passes just the selected image, and cancel leaves Save available', async ({ page }) => {

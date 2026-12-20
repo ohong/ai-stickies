@@ -72,10 +72,13 @@ export function Header() {
             {current === '/' || isLocale(current.slice(1)) ? (
               <>
                 <Link href="#features">{t('How it works', '製作教學', '使い方')}</Link>
+                <Link href="#themes">{t('Themes','主題','テーマ')}</Link>
                 <Link href="#examples">{t('Examples', '貼圖範例', '作例')}</Link>
               </>
             ) : <Link href="/create">{t('Create', '製作貼圖', 'スタンプを作る')}</Link>}
             <Link href="/pricing">{t('Pricing', '價格', '料金')}</Link>
+            {current !== '/' && !isLocale(current.slice(1)) &&
+              <Link href="/collection">{t('My album','我的相簿','マイアルバム')}</Link>}
             <Link href="/history">{t('My stickers', '我的貼圖', 'マイスタンプ')}</Link>
           </div>
           <div className="wide-picker"><LanguagePicker /></div>

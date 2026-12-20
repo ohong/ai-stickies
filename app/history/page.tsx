@@ -23,6 +23,9 @@ export default function HistoryPage() {
       <Header />
       <main id="main-content" className="mx-auto max-w-3xl px-5 pt-8 pb-20 text-center">
         <h1 className="text-4xl sm:text-5xl">{t('My stickers', '我的貼圖', 'マイスタンプ')}</h1>
+        <Link className="text-link mt-2" href="/collection">
+          <Icon name="album" size={18}/>{t('Open my album on this device','打開這部裝置上的相簿','この端末のアルバムを開く')}
+        </Link>
         <p className="mt-3 mb-7 text-lg text-muted-foreground">{t('Open a set to share or save your favorites.', '點選一組貼圖，就可以分享或儲存。', 'セットを開いて、お気に入りを共有・保存できます。')}</p>
         {isLoading ? <p role="status">{t('Loading…', '載入中…', '読み込み中…')}</p>
           : error ? (

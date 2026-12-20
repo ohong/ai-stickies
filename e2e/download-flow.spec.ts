@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect, Page } from '@playwright/test'
 
 const MOCK_GENERATION_ID = 'test-gen-id-results'
@@ -177,7 +178,9 @@ test.describe('Download Flow - Results Page', () => {
     await expect(downloadBtn).toBeEnabled()
     const saving = page.waitForEvent('download')
     await downloadBtn.click()
-    expect((await saving).suggestedFilename()).toBe('AI-Stickies-Happy.png')
+    const saved = await saving
+    expect(saved.suggestedFilename()).toBe('AI-Stickies-Happy.png')
+    expect((await readFile(await saved.path())).equals(await readFile('public/stickers/chibi/01.png'))).toBe(true)
 
     // Shows position indicator like "#1 of 10"
     await expect(dialog.getByText(/#1 of 10/i)).toBeVisible()

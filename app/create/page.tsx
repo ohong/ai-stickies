@@ -11,6 +11,7 @@ import { useLocale } from '@/app/components/locale-provider'
 import { useUpload } from '@/src/hooks/use-upload'
 import { useSession } from '@/src/hooks/use-session'
 import { useGeneration } from '@/src/hooks/use-generation'
+import { artDirections } from '@/src/constants/art-directions'
 import { LANGUAGES, isValidLanguage } from '@/src/constants/languages'
 import { storageConfig } from '@/src/lib/config'
 import type { Translate } from '@/src/lib/locale'
@@ -36,6 +37,10 @@ function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession
   const router = useRouter()
   const { t, locale } = useLocale()
   const [styleDescription, setStyleDescription] = useState('')
+  const [medium,setMedium] = useState('')
+  const style = artDirections.find(item => item.id===medium)
+  const details = [style?.instruction,styleDescription.trim()].filter(Boolean).join(' ')
+  const styleTooLong = details.length>500
   const [captions, setCaptions] = useState(['', '', ''])
   const [personalContext, setPersonalContext] = useState('')
   const [customLanguage, setLanguage] = useState<Language>()
@@ -51,9 +56,9 @@ function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession
   const limited = !canGenerate && !isLoading && !error
 
   async function generate() {
-    if (!uploadedImage || busy || !canGenerate) return
+    if (!uploadedImage || busy || !canGenerate || styleTooLong) return
     const result = await generation.generatePreviews(uploadedImage.id, {
-      styleDescription: styleDescription.trim(), personalContext: personalContext.trim(),
+      styleDescription: details, personalContext: personalContext.trim(),
       captions: session.checkoutAvailable ? captions.map(c => c.trim()) : [], language,
     })
     if (result) router.push(`/create/styles?generationId=${result.generationId}`)
@@ -78,7 +83,9 @@ function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession
           : t('Pick a favorite photo', '選一張喜歡的照片', 'お気に入りの写真を選ぼう')}</h1>
         <p className="lead">{uploadedImage
           ? t('We’ll make five free sticker previews with this photo.', '用這張照片免費試做 5 種畫風。', 'この写真で5種類のスタンプを無料でお試しできます。')
-          : t('One clear face works best. Pets are welcome, too!', '臉部清楚的單人照效果最好，也可以用毛小孩的照片！', '顔がはっきり写った写真がおすすめ。ペットの写真でも大丈夫！')}</p>
+          : t('Upload a photo for five free AI drawings. Pick one to turn into eight replies.',
+            '上傳照片免費試畫 5 種風格，再選一張做成 8 張日常貼圖。',
+            '写真をアップロードして、5種類のAIイラストを無料で作成。好きな1枚で8つの返事を作れます。')}</p>
 
         {error ? (
           <div className="notice" role="alert">
@@ -98,6 +105,15 @@ function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession
           <>
             <ImagePreview key={uploadedImage.id} url={uploadedImage.url} filename={uploadedImage.filename}
               onChange={() => { clearUpload(); generation.clearError() }} />
+            <label className="art-direction">
+              <span>{t('Art style','繪畫風格','イラストの画風')}</span>
+              <select value={medium} onChange={e => setMedium(e.target.value)}>
+                <option value="">{t('Surprise me','讓 AI 自由發揮','おまかせ')}</option>
+                {artDirections.map(item => <option value={item.id} key={item.id}>{t(...item.label)}</option>)}
+              </select>
+            </label>
+            {styleTooLong && <p role="alert" className="notice">{t('Shorten the drawing details or choose Surprise me.',
+              '請縮短畫風描述，或選擇「讓 AI 自由發揮」。','画風の説明を短くするか、「おまかせ」を選んでください。')}</p>}
             <details className="details-panel">
               <summary>
                 <span>{t('Add details', '自訂貼圖', 'こだわりを追加')} <span className="font-medium">{t('(optional)', '（選填）', '（任意）')}</span></span>
@@ -132,7 +148,7 @@ function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession
             {generation.error && <p role="alert" className="notice">
               {t('We couldn’t start your previews. Try again or choose another photo.', '無法開始製作，請再試一次或換一張照片。', '作成を開始できませんでした。もう一度試すか、写真を変更してください。')}
             </p>}
-            <button className="action action-large" onClick={generate} disabled={isLoading}>
+            <button className="action action-large" onClick={generate} disabled={isLoading || styleTooLong}>
               <Icon name="sparkle" /> {t('Preview my stickers', '免費試做貼圖', '無料で作ってみる')}
             </button>
           </>
@@ -144,6 +160,15 @@ function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession
               <Link href="/privacy">{t('Your photo won’t appear in the gallery.', '你的原始照片不會公開。', '元の写真は公開されません。')}</Link>
             </p>
           </>
+        )}
+        {!isUploading && (!uploadedImage || limited || error) && (
+          <Link className="instant-link" href="/create/instant">
+            <Icon name="camera" size={25}/>
+            <span>{t('Use a photo cutout','直接用照片去背','写真を切り抜いて作る')}
+              <small>{t('100 free themes, no upload','100 款免費主題，不用上傳','100種類の無料テーマ、アップロード不要')}</small>
+            </span>
+            <Icon name="right" size={20}/>
+          </Link>
         )}
         {!isUploading && !uploadedImage && (
           <Link className="sample-link" href="/create/styles?example=garden">

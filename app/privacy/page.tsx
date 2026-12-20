@@ -15,6 +15,16 @@ export default async function Privacy() {
       <main id="main-content" className="mx-auto max-w-2xl space-y-6 px-6 pt-10 pb-20 text-lg leading-relaxed">
         <h1 className="text-4xl">{t('Privacy', '隱私權政策', 'プライバシー')}</h1>
         <p>{t(
+          'The photo cutout editor processes camera and library photos on your device. The album keeps saved stickers, their cutouts, captions and folders in this browser, even after sign-out. Anyone who uses this browser profile can see them. Delete designs in My album or clear site data to remove the album and favorite themes.',
+          '照片去背功能會在裝置上處理相機與相簿裡的照片。收藏的貼圖、去背圖、文字與資料夾會留在這個瀏覽器，登出後仍在。同一瀏覽器使用者也看得到。你可以在「我的相簿」刪除作品，或清除網站資料來移除相簿和收藏的主題。',
+          '写真の切り抜きは端末内で処理します。アルバムのスタンプ、切り抜き、文字、フォルダはログアウト後もこのブラウザに残り、同じブラウザの利用者も見ることができます。マイアルバムから作品を削除するか、サイトデータを消去してアルバムとお気に入りのテーマを削除できます。'
+        )}</p>
+        <p>{t(
+          'If you choose to receive an image through our LINE Official Account, we store a private copy and a preview for transfer. The code works once for 15 minutes. LINE can fetch the image for 20 minutes after pickup. We schedule both files for deletion in our regular cleanup. LINE manages copies in chat.',
+          '如果選擇透過 LINE 官方帳號收圖，我們會暫存非公開的貼圖和預覽圖。代碼限用一次，15 分鐘內有效。領取後，LINE 可在 20 分鐘內讀取圖片。兩個檔案會排入例行清理，聊天室中的圖片由 LINE 管理。',
+          'LINE公式アカウントでの受け取りを選んだ場合、画像とプレビューを非公開で一時保存します。コードは15分間に1回だけ使えます。受け取り後20分間はLINEから画像にアクセスできます。両ファイルは定期処理で削除されます。トーク内の画像はLINEが管理します。'
+        )}</p>
+        <p>{t(
           'AI Stickies stores your uploaded photo, style choices, pack captions and generated stickers in Supabase. A session cookie connects your browser to your work. Signing in can attach that work to your account. A separate cookie remembers your language.',
           'AI Stickies 會將你上傳的照片、選擇的畫風、貼圖組文字和生成的貼圖儲存在 Supabase。工作階段 Cookie 讓你用同一個瀏覽器找回作品。登入後，作品可以連結到你的帳號。另一個 Cookie 會記住你選擇的語言。',
           'AI Stickiesは、アップロードされた写真、選んだ絵柄、セットの文字、生成したスタンプをSupabaseに保存します。セッションCookieで作品をブラウザに紐づけます。ログインすると作品をアカウントに紐づけられます。別のCookieで言語の設定を記憶します。'

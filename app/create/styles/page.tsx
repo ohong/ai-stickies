@@ -12,6 +12,8 @@ import { StylePreviewCard } from '@/src/components/styles/style-preview-card'
 import { PACK_PRICE } from '@/src/constants/pack-price'
 import type { GeneratedPreview } from '@/src/hooks/use-generation'
 import { parseApiResponse } from '@/src/lib/utils/http'
+import type { Design } from '@/src/lib/studio/paint'
+import { demoDesign, themeById } from '@/src/lib/studio/themes'
 import type { PackOrderStatus } from '@/src/types/pack-order'
 
 interface GenerationData {
@@ -48,7 +50,9 @@ function StylesContent() {
   const [submitError, setSubmitError] = useState('')
   const [selection, setSelection] = useState<{ generationId: string; previewId: string }>()
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [messages, setMessages] = useState<Record<string, string>>({})
+  const [displayed, setDisplayed] = useState<string>()
+  const [designs, setDesigns] = useState<Record<string, Design>>({})
+  const initialTheme = themeById(searchParams.get('theme') ?? '')?.id ?? ''
 
   useEffect(() => {
     const resetOnBack = (event: PageTransitionEvent) => {
@@ -223,8 +227,10 @@ function StylesContent() {
             <p className="selected-style font-bold mb-1" aria-live="polite">{styleLabel(t, selected.styleName)}</p>
             <SendSticker url={selected.previewUrl} name={styleLabel(t, selected.styleName)} disabled={isSubmitting}
               preview={{
-                text: messages[selected.id] ?? '',
-                onEdit: value => setMessages(old => ({ ...old, [selected.id]: value })),
+                design: designs[selected.id] ?? demoDesign(t,searchParams.get('reply'),initialTheme),
+                onReady: () => setDisplayed(selected.previewUrl),
+                initialSet: example && !selection && searchParams.get('set')==='1',
+                change: value => setDesigns(old => ({ ...old, [selected.id]: value })),
               }}
               onRefresh={example ? undefined : () => { setGenerationData(undefined); checkAgain() }} />
           </>}
@@ -245,7 +251,7 @@ function StylesContent() {
                     <p>{selectedPaid
                       ? t('You already own this pack.', '你已經購買這組貼圖。', 'このセットは購入済みです。')
                       : t('Want 10 different reactions in one style? Pick a style above. One payment in US dollars.', '想用同一種畫風製作 10 張不同表情嗎？請在上方選擇畫風。以美元一次付清。', '同じ絵柄で10種類の表情を作りませんか？上で絵柄を選んでください。米ドルでの買い切りです。')}</p>
-                    <button type="button" className="quiet-action" onClick={checkout} disabled={!selected || isSubmitting}>
+                    <button type="button" className="quiet-action" onClick={checkout} disabled={!selected || isSubmitting || (!selectedPaid && displayed!==selected.previewUrl)}>
                       {isSubmitting ? t('Opening checkout…', '前往結帳…', 'お支払い画面へ…') : selectedPaid
                         ? t('View your pack', '查看貼圖組', 'セットを見る')
                         : purchase === 'open'

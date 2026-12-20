@@ -37,11 +37,24 @@ function CloseLabel() {
 const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DialogPortal>
+>(({ className, children, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  const opener = React.useRef<HTMLElement | null>(null)
+  return <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      onOpenAutoFocus={event => {
+        opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        onOpenAutoFocus?.(event)
+      }}
+      onCloseAutoFocus={event => {
+        onCloseAutoFocus?.(event)
+        const target = opener.current
+        if (!event.defaultPrevented && target?.isConnected && target !== document.body) {
+          event.preventDefault()
+          target.focus({preventScroll: true})
+        }
+      }}
       className={cn(
         // Mobile: bottom sheet
         "fixed z-50 grid w-full gap-4 border bg-background shadow-lg duration-200",
@@ -66,7 +79,7 @@ const DialogContent = React.forwardRef<
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-))
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 const DialogHeader = ({
