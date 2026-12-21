@@ -21,9 +21,9 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_publishable_key
 SUPABASE_SECRET_KEY=your_service_role_key
 
 # Image generation
-# Set GEMINI_API_KEY when using Nano Banana 3.
+# Set FAL_API_KEY when using Nano Banana 3.
 IMAGE_PROVIDER=nano-banana-3
-GEMINI_API_KEY=
+FAL_API_KEY=
 RUNWAY_API_KEY=your_runway_key
 RUNWAY_IMAGE_ROUTER_ID=your_router_uuid
 RUNWAY_IMAGE_ROUTER_SLUG=ai-stickies-images-v1
@@ -195,9 +195,9 @@ Check that the Stripe key, price and webhook secret all belong to the same accou
 
 ## Nano Banana 3
 
-Set `IMAGE_PROVIDER=nano-banana-3` and a paid-tier `GEMINI_API_KEY` in the server environment. Apply the image-provider migration before deployment. Each job records its provider when it starts, so in-flight jobs resume with their original provider after a configuration change.
+Set `IMAGE_PROVIDER=nano-banana-3` and the project’s `FAL_API_KEY` in the server environment. Apply the image-provider migration before deployment. Each job records its provider when it starts, so in-flight jobs resume with their original provider after a configuration change.
 
-Each image slot submits one background interaction with a single bounded reference, a short prompt, 1K RGBA PNG output, minimal thinking, and no search tools. Workers save the interaction ID and resume polling it if needed. An ambiguous submission fails the slot without creating a second interaction. Google's [published standard rate](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3) is $0.0336 per 1K output image, plus input and thinking tokens. Google meters the total per interaction. Background execution requires [provider-side storage](https://aistudio.google.com/docs/interactions-overview#data-storage-retention).
+Submit one [fal Nano Banana 3](https://fal.ai/models/google/nano-banana-3/edit/api) request per slot with a bounded reference, 1K transparent PNG output and minimal thinking. Text-only jobs use the base endpoint. Workers persist the fal request ID and poll it without resubmitting. The response reports USD in `usage.cost`. Drain pending Google jobs before switching because their IDs cannot be resumed through fal. No Google API key is required.
 
 Run `IMAGE_PROVIDER=nano-banana-3 bun scripts/test-providers.ts --live` to generate one sample from a bundled illustration and verify native transparency. The same script without `--live` checks local configuration without submitting an image.
 

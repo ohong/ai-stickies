@@ -130,7 +130,7 @@ export function validateConfig(): void {
   }
 
   // Warn about missing AI keys
-  if (process.env.IMAGE_PROVIDER === 'nano-banana-3' ? !process.env.GEMINI_API_KEY : !aiConfig.runwayApiKey) {
+  if (process.env.IMAGE_PROVIDER === 'nano-banana-3' ? !process.env.FAL_API_KEY : !aiConfig.runwayApiKey) {
     console.warn('Warning: No AI provider API keys configured')
   }
 }

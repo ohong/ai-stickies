@@ -18,8 +18,8 @@ const provider = getImageProvider()
 if (provider === 'runway') {
   const routing = await dryRunImage(input)
   console.log('Runway budget check:', routing)
-} else if (!process.env.GEMINI_API_KEY) {
-  throw new Error('GEMINI_API_KEY not configured')
+} else if (!process.env.FAL_API_KEY) {
+  throw new Error('FAL_API_KEY not configured')
 }
 if (process.argv.includes('--live')) {
   const started = Date.now()

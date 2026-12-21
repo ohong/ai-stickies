@@ -30,9 +30,9 @@ export default async function Privacy() {
           'AI Stickiesは、アップロードされた写真、選んだ絵柄、セットの文字、生成したスタンプをSupabaseに保存します。セッションCookieで作品をブラウザに紐づけます。ログインすると作品をアカウントに紐づけられます。別のCookieで言語の設定を記憶します。'
         )}</p>
         <p>{t(
-          'Depending on our settings, Runway or Google Gemini processes image references and prompts to draw stickers. Gemini stores background requests and results so we can resume interrupted jobs. When enabled, Fireworks processes text descriptions to suggest scenes and captions. Leave sensitive details out of your descriptions.',
-          '依照服務設定，Runway 或 Google Gemini 會處理參考圖片及文字描述來繪製貼圖。Gemini 會保存背景工作請求和結果，讓中斷的工作可以繼續。啟用 Fireworks 時，它會根據你的描述建議情境和文字。請勿在描述中提供敏感資訊。',
-          '設定に応じて、RunwayまたはGoogle Geminiが参考画像と指示文を処理し、スタンプを描きます。処理を再開できるよう、Geminiはバックグラウンドのリクエストと結果を保存します。Fireworksを使う場合は、入力された説明から場面やセリフを提案します。機密情報は入力しないでください。'
+          'Depending on our settings, Runway or Google Gemini via fal processes image references and prompts to draw stickers. fal queues requests and stores results so we can resume interrupted jobs. When enabled, Fireworks processes text descriptions to suggest scenes and captions. Leave sensitive details out of your descriptions.',
+          '依照服務設定，Runway 或透過 fal 提供服務的 Google Gemini 會處理參考圖片及文字描述來繪製貼圖。fal 會保存背景工作請求和結果，讓中斷的工作可以繼續。啟用 Fireworks 時，它會根據你的描述建議情境和文字。請勿在描述中提供敏感資訊。',
+          '設定に応じて、Runwayまたはfal経由のGoogle Geminiが参考画像と指示文を処理し、スタンプを描きます。処理を再開できるよう、falはバックグラウンドのリクエストと結果を保存します。Fireworksを使う場合は、入力された説明から場面やセリフを提案します。機密情報は入力しないでください。'
         )}</p>
         <p>{t(
           'Preview images use temporary links. Anyone who receives a link can open the image while the link is valid. Messages added to a free preview stay in your browser until you share or save the image. Publishing a pack adds it to the public gallery and enables downloads. You can remove public access from your pack page.',
