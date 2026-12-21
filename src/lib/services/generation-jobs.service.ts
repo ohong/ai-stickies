@@ -42,7 +42,7 @@ async function runJob(job: StickerJob) {
       else await generateStickerPack(job, generation, style, provider)
     } else {
       await db.from('generations')
-        .update({ provider: provider === 'nano-banana-3' ? 'gemini' : 'runway' })
+        .update({ provider: provider === 'nano-banana-3' ? 'fal' : 'runway' })
         .eq('id', generation.id)
         .throwOnError()
       await generateStylePreviews({

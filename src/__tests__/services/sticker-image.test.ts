@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
-import { submitNanoBananaTask } from '@/src/lib/ai/nano-banana'
+import { pollNanoBananaTask, submitNanoBananaTask } from '@/src/lib/ai/nano-banana'
 import { addTextOverlay } from '@/src/lib/services/text-overlay.service'
 import { ensureTransparency, resizeForMarketplace } from '@/src/lib/services/image-processing.service'
 
@@ -38,24 +38,33 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it('requests a native transparent PNG with a reference, separate from background task execution', async () => {
-  vi.stubEnv('GEMINI_API_KEY', 'fixture')
-  let submitted: { response_format?: object; input?: object[]; background?: boolean } = {}
-  vi.stubGlobal('fetch', async (_url: string, request: RequestInit) => {
-    submitted = JSON.parse(request.body as string)
-    return Response.json({ id: 'fixture' })
-  })
+it.each([true, false])('queues exactly one transparent PNG through fal with reference=%s', async reference => {
+  vi.stubEnv('FAL_API_KEY', 'fixture')
   const source = await sharp({ create: { width: 121, height: 100, channels: 4, background: '#ff5555' } })
     .png()
     .toBuffer()
-  await submitNanoBananaTask({ prompt: 'A wave', referenceImage: source.toString('base64') })
-  expect(submitted.background).toBe(true)
-  expect(submitted.response_format).toMatchObject({
-    type: 'image',
-    background: 'transparent',
-    mime_type: 'image/png',
+  const base = 'https://queue.fal.run/google/nano-banana-3'
+  const image = source.toString('base64')
+  const data = 'data:image/png;base64,' + image
+  const requests: string[] = []
+  vi.stubGlobal('fetch', async (url: string, request: RequestInit) => {
+    requests.push(url)
+    expect(new Headers(request.headers).get('authorization')).toBe('Key fixture')
+    if (request.method === 'POST') {
+      const body = JSON.parse(request.body as string)
+      expect(body).toMatchObject({
+        num_images: 1, background: 'transparent', output_format: 'png', sync_mode: true, resolution: '1K',
+      })
+      if (reference) expect(body.image_urls).toEqual([expect.stringMatching(/^data:image\/png;base64,/)])
+      else expect(body.image_urls).toBeUndefined()
+      return Response.json({ request_id: 'job' })
+    }
+    if (url.endsWith('/status')) return Response.json({ status: 'COMPLETED' })
+    return Response.json({ images: [{ url: data }], usage: { cost: 0.047 } })
   })
-  expect(submitted.input?.[0]).toMatchObject({ type: 'image', mime_type: 'image/png' })
+  const id = await submitNanoBananaTask({ prompt: 'A wave', referenceImage: reference ? image : undefined })
+  expect(await pollNanoBananaTask(id)).toMatchObject({ provider: 'fal', imageBase64: image, usage: { cost: 0.047 } })
+  expect(requests).toEqual([base + (reference ? '/edit' : ''), base + '/requests/job/status', base + '/requests/job'])
 })
 
 it('preserves a soft white native cutline, including faint pixels, without removing the white rim', async () => {

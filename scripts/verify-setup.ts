@@ -50,7 +50,7 @@ async function main() {
   console.log('1. Checking environment variables...')
   const provider = getImageProvider()
   const providerVars = provider === 'nano-banana-3'
-    ? ['GEMINI_API_KEY']
+    ? ['FAL_API_KEY']
     : ['RUNWAY_IMAGE_ROUTER_ID', 'RUNWAY_IMAGE_ROUTER_SLUG']
   const missingVars = [...REQUIRED_ENV_VARS, ...providerVars].filter(v => !process.env[v])
   if (provider === 'runway' && !process.env.RUNWAY_API_KEY && !process.env.RUNWAYML_API_SECRET)
