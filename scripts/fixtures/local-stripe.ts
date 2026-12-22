@@ -63,7 +63,8 @@ export async function startStripeFixture() {
           amount: payment.amount, currency: payment.currency }] : []
         res.end(JSON.stringify({ object: 'list', has_more: false, data }))
       } else throw new Error('Unexpected Stripe request')
-    } catch {
+    } catch (error) {
+      console.error('Stripe fixture rejected request', req.method, url.pathname, error instanceof Error ? error.message : 'unknown')
       res.writeHead(404).end(JSON.stringify({ error: { message: 'Unknown Stripe fixture request' } }))
     }
   })

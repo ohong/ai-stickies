@@ -13,7 +13,7 @@ if curl -fsS "$LIVE_E2E_URL" >/dev/null 2>&1; then echo 'Local verification port
 log=$(mktemp)
 fixture_dir=$(mktemp -d)
 export STRIPE_FIXTURE_SOCKET="$fixture_dir/stripe.sock"
-NODE_OPTIONS="--require=$PWD/scripts/fixtures/stripe-local.cjs --require=$PWD/scripts/fixtures/runway-local.cjs" node node_modules/next/dist/bin/next dev --port 34681 >"$log" 2>&1 &
+NODE_OPTIONS="--require=./scripts/fixtures/providers-local.cjs" node node_modules/next/dist/bin/next dev --port 34681 >"$log" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; rm -f "$STRIPE_FIXTURE_SOCKET"; rmdir "$fixture_dir"' EXIT
 for ((i=0; i<90; i++)); do
@@ -21,4 +21,10 @@ for ((i=0; i<90; i++)); do
   kill -0 "$server" || { tail -15 "$log"; exit 1; }
   sleep 1
 done
-LOCAL_FIXTURE_DB_URL="$DB_URL" bun scripts/verify-live-release.ts || { echo "Local server log: $log"; exit 1; }
+if ! LOCAL_FIXTURE_DB_URL="$DB_URL" bun scripts/verify-live-release.ts; then
+  echo "Local server log: $log"
+  # Surface server-side errors on disposable runners without dumping headers or URLs.
+  grep -Ei 'checkout failed|webhook failed|Error:|^ *(code|message):|POST /api/[^? ]+ 5[0-9][0-9]' "$log" \
+    | sed -E 's@https?[^ ]+@<url>@g; s/[A-Za-z0-9_.-]{32,}/<redacted>/g' | tail -25 || true
+  exit 1
+fi
