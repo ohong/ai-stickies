@@ -133,13 +133,14 @@ h1, .heading { font-family: var(--heading); font-weight: 600; letter-spacing: -.
 .site-footer .brand img { width: 36px; }
 .site-footer nav { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1.5rem; }
 .site-footer small { font-size: .94rem; color: var(--muted-foreground); }
-@media(max-width: 1010px) {
+@media(max-width: 1190px) {
   .site-nav { min-height: 78px; gap: 16px; }
   .menu-trigger { display: flex; }
   .compact-picker { display: block; }
   .wide-picker { display: none; }
   .site-links {
-    display: none; position: absolute; right: 4%; top: calc(100% - 5px); width: min(300px, 92vw);
+    display: none; position: absolute; right: 4%; top: calc(100% - 5px);
+    max-height: calc(100dvh - 88px); overflow-y: auto; width: min(300px, 92vw);
     background: white; border: 2px solid; border-radius: 24px; padding: 16px 24px 22px;
     box-shadow: 0 6px 0 #482412, 0 15px 32px #45241c15;
   }

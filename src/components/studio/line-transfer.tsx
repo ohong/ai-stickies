@@ -62,7 +62,7 @@ export function LineTransfer({ file, disabled }: { file: Blob; disabled?: boolea
                   '打開 LINE，傳送已填好的訊息給 ' + account + '。收到圖片後就能轉傳給好友。',
                   'LINEを開き、入力済みのメッセージを' +
                     account +
-                    'に送信してください。届いた画像は友だちに転送できます。'
+                    'に送信してください。届いた画像は友だちに転送できます。', `เปิด LINE แล้วส่งข้อความที่เตรียมไว้ไปที่ ${account} เมื่อได้รับรูปในแชตนั้นแล้ว ให้ส่งต่อให้เพื่อน`
                 )
               : t(
                   'We’ll upload this finished PNG privately for transfer. Anyone with the one-time code can receive it for 15 minutes. Only send the code to ' +
@@ -73,7 +73,7 @@ export function LineTransfer({ file, disabled }: { file: Blob; disabled?: boolea
                     '。',
                   '完成したPNG画像を非公開で一時保存します。コードを知る人は15分間、一度だけ受け取れます。コードは' +
                     account +
-                    'にだけ送ってください。'
+                    'にだけ送ってください。', `เราจะอัปโหลด PNG ที่ทำเสร็จแล้วแบบส่วนตัวเพื่อส่งรูป ใครก็ตามที่มีรหัสแบบใช้ครั้งเดียวจะรับรูปได้ภายใน 15 นาที ส่งรหัสให้ ${account} เท่านั้น`
                 )}
           </DialogDescription>
           {link ? (

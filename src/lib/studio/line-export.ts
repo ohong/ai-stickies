@@ -71,7 +71,7 @@ export async function renderSticker(subject: Subject, design: Design) {
 }
 
 // Store already-compressed PNGs directly in ZIP32. No photo has to leave the browser.
-async function lineZip(files: Blob[], names: string[]) {
+export async function lineZip(files: Blob[], names: string[]) {
   const local: BlobPart[] = [],
     central: BlobPart[] = []
   let offset = 0,
