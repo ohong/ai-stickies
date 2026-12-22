@@ -1,10 +1,11 @@
 import Link from 'next/link'
-import { PACK_PRICE } from '@/src/constants/pack-price'
+import { getPackPrice } from '@/src/constants/pack-price'
 import { getLocale } from '@/src/lib/server-locale'
 import { Icon } from '../brand'
 
 export async function FAQ({ checkoutAvailable }: { checkoutAvailable: boolean }) {
-  const { t } = await getLocale()
+  const { locale, t } = await getLocale()
+  const price = getPackPrice('personal', locale).formatted
   const questions = [
     [t('How do I send a sticker in LINE?', '要怎麼在 LINE 傳貼圖？', 'LINEでどうやって送りますか？'),
       <span key="line">{t('Keep your favorites in My album. Open My LINE images to send one to a chat. On a phone, you can also use Share and pick LINE. It arrives as an image.',
@@ -27,9 +28,10 @@ export async function FAQ({ checkoutAvailable }: { checkoutAvailable: boolean })
         <Link className="underline" href="/create/instant">{t('Try a cutout','試試照片去背','写真を切り抜く')}</Link>
       </span>],
     [t('How much does it cost?', '製作貼圖要花多少錢？', '料金はいくらですか？'),
-      t(`All 100 themes, eight editable replies from one picture and five AI previews are free without an account. A pack of 10 different reactions in your favorite style costs US${PACK_PRICE} once.`,
-        `免註冊免費使用 100 款主題、製作 8 張日常貼圖，還能試畫 5 張 AI 預覽圖。選一種喜歡的畫風，製作一組 10 張不同表情的貼圖，只需一次付費 US${PACK_PRICE}。`,
-        `100種類のテーマ、1枚の写真から作る8つの返事、5種類のAIプレビューは登録不要で無料です。好きな絵柄で10種類のリアクションを作る場合は、1セットUS${PACK_PRICE}の買い切りです。`)
+      t(`One AI portrait, eight editable replies with that image and all 100 themes are free. A pack with a different drawing for every reply starts at ${price}. Pay once.`,
+        `免費試畫一張 AI 角色，用同一張圖製作 8 張可編輯的回覆，還有 100 款免費主題。每張不同動作的貼圖組 ${price} 起，單次付費。`,
+        `AI似顔絵1枚、その絵を使った8つの返事と100種類のテーマが無料です。ポーズを描き分けるセットは${price}から。買い切りです。`,
+        `ภาพวาด AI หนึ่งภาพ 8 ข้อความที่แก้ได้จากรูปเดียว และทั้ง 100 ธีมใช้ฟรี ชุดวาดท่าใหม่ทุกรูปเริ่มที่ ${price} จ่ายครั้งเดียว`)
         + (checkoutAvailable ? '' : t(' Pack purchases are temporarily unavailable.', '目前暫停販售貼圖組。', '現在、セットの販売を一時停止しています。'))],
     [t('What kind of photo should I use?', '什麼照片最適合？', 'どんな写真がおすすめですか？'),
       t('Use a bright photo of one person or pet, with the whole face in view. Ask before using someone else’s photo.',

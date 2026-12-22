@@ -2,7 +2,7 @@ import { v5 as stableId } from 'uuid'
 import { createAdminClient } from '../supabase/admin'
 import { generationConfig, storageConfig } from '../config'
 import {
-  generateStickerPackPrompts,
+  generateSimplePackPrompts,
   buildPackStickerImagePrompt,
   type GeneratedStickerPrompt,
 } from './prompt.service'
@@ -15,6 +15,8 @@ import { generateJobImage } from './image-job.service'
 import { resultToBase64, type ImageProvider } from '../ai/provider'
 import type { Generation, StylePreview } from '../../types/database'
 
+export class PackContinuation extends Error {}
+
 export interface StickerJob {
   id: string
   image_provider: ImageProvider | null
@@ -26,6 +28,7 @@ export interface StickerJob {
   created_at: string
   retry_started_at: string | null
   lease_token: string
+  sticker_count?: number
   prompts: GeneratedStickerPrompt[] | null
 }
 
@@ -44,18 +47,20 @@ export async function generateStickerPack(
   const referenceImage = Buffer.from(await reference.arrayBuffer()).toString(
     'base64'
   )
+  const count = job.sticker_count ?? 10
+  if (![8, 10, 24].includes(count)) throw new Error('Unknown pack size')
   const prompts =
     job.prompts ??
-    (await generateStickerPackPrompts({
+    generateSimplePackPrompts({
       style: style.fidelity_level,
       characterDescription:
         generation.style_description || 'character in the reference image',
       personalContext: generation.personal_context ?? undefined,
       language: generation.language,
-      count: generationConfig.defaultPackSize,
-    }))
-  if (prompts.length !== generationConfig.defaultPackSize)
-    throw new Error('Could not prepare ten distinct reactions')
+      count,
+    })
+  if (prompts.length !== count)
+    throw new Error('Could not prepare all reactions')
   if (!job.prompts) {
     await db
       .from('generation_jobs')
@@ -91,9 +96,9 @@ export async function generateStickerPack(
     const description = buildPackStickerImagePrompt(
       style.style_name,
       prompt.scene,
-      [generation.style_description, generation.personal_context].filter(Boolean).join('. ')
+      generation.personal_context ?? ''
     )
-    const result = await generateJobImage(job.id, String(number), provider, {
+    const result = await generateJobImage(job.id, job.lease_token, String(number), provider, {
       prompt: description,
       referenceImage,
     })
@@ -101,7 +106,7 @@ export async function generateStickerPack(
     const art = await processForLine(Buffer.from(data, 'base64'))
     const prefix = `${generation.id}/${job.id}/${number}`
     const caption =
-      generation.captions?.[index] ||
+      generation.captions?.[index] ??
       (prompt.hasText ? prompt.textContent : null)
     const image = caption
       ? await compressImage(
@@ -137,10 +142,13 @@ export async function generateStickerPack(
       )
       .throwOnError()
   }
-  for (let i = 0; i < prompts.length; i += generationConfig.batchSize) {
+  const batchSize = Math.min(3, generationConfig.batchSize)
+  const deadline = Date.now() + 120_000
+  for (let i = 0; i < prompts.length; i += batchSize) {
+    if (Date.now() >= deadline) throw new PackContinuation('Continue the pack on the next claim')
     const batch = await Promise.allSettled(
       prompts
-        .slice(i, i + generationConfig.batchSize)
+        .slice(i, i + batchSize)
         .map((prompt, offset) => render(prompt, i + offset))
     )
     for (const result of batch)
@@ -182,12 +190,18 @@ export async function repairSticker(
     const editedLanguage = previous.data.metadata?.language
     if (typeof editedLanguage === 'string' && isValidLanguage(editedLanguage)) language = editedLanguage
   }
+  const { data: original } = await db.from('generation_jobs')
+    .select('prompts')
+    .eq('id', job.repair_pack_id)
+    .maybeSingle()
+    .throwOnError()
+  const scene = original?.prompts?.[sticker.sequence_number - 1]?.scene ?? sticker.emotion
   const prompt = buildPackStickerImagePrompt(
     style.style_name,
-    `${sticker.emotion}. ${job.repair_instruction}`,
-    generation.style_description ?? ''
+    `${scene}. ${job.repair_instruction}`,
+    generation.personal_context ?? ''
   )
-  const result = await generateJobImage(job.id, 'repair', provider, {
+  const result = await generateJobImage(job.id, job.lease_token, 'repair', provider, {
     prompt,
     referenceImage: Buffer.from(await reference.arrayBuffer()).toString(
       'base64'

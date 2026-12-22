@@ -8,7 +8,7 @@ import { lineChannel } from '@/src/lib/line-channel'
 import { LocaleProvider } from './components/locale-provider'
 import { getAppUrl, isStripeCheckoutConfigured } from '@/src/lib/config'
 import { getLocale } from '@/src/lib/server-locale'
-import { PACK_PRICE_CENTS } from '@/src/constants/pack-price'
+import { getPackPrice, packName, PACK_PRODUCTS } from '@/src/constants/pack-price'
 
 const display = Fredoka({ variable: '--display', subsets: ['latin'] })
 const body = Nunito({ variable: '--body', subsets: ['latin'] })
@@ -22,29 +22,31 @@ export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getLocale()
   const title = t('AI Stickies | Make stickers for LINE', 'AI Stickies | 自製 LINE 貼圖', 'AI Stickies | LINE で使えるスタンプ作り')
   const description = t(
-    'Turn a selfie into eight replies for LINE. Try 100 free themes and five AI styles. Share transparent PNGs or export to LINE Creators Market.',
-    '一張照片做出 8 張 LINE 日常貼圖。免費試用 100 款主題與 5 種 AI 畫風，分享透明 PNG 或下載 LINE Creators Market 用的 ZIP。',
-    '写真1枚からLINEで使える8つの返事を作ろう。100種類のテーマと5つのAI絵柄を無料で試して、透過PNGやLINE Creators Market用ZIPを保存。'
+    'Make eight replies for LINE from one photo. Try a free AI portrait, 100 themes and editable messages. Send images or export a set for LINE review.',
+    '從一張照片製作 8 張 LINE 日常回覆。免費試畫專屬角色，搭配 100 款主題和自訂文字。可傳送圖片或匯出貼圖組送審。',
+    '写真1枚からLINEで使える8つの返事を作ろう。無料のAI似顔絵、100種類のテーマと好きな言葉で、画像を送ったりLINE審査用のセットを作れます。',
+    'ทำ 8 ข้อความสำหรับ LINE จากรูปเดียว ลองภาพวาด AI ฟรี เลือกได้ 100 ธีม แก้ข้อความแล้วส่งเป็นรูป หรือส่งออกเป็นชุดให้ LINE ตรวจได้'
   )
   return {
     title: { default: title, template: '%s | AI Stickies' },
     appleWebApp: { capable: true, title: 'AI Stickies', statusBarStyle: 'default' },
     description, metadataBase: new URL(appUrl),
-    openGraph: { title, description, type: 'website', locale: t('en_US', 'zh_TW', 'ja_JP'), siteName: 'AI Stickies' },
+    openGraph: { title, description, type: 'website', locale: t('en_US', 'zh_TW', 'ja_JP', 'th_TH'), siteName: 'AI Stickies' },
     twitter: { card: 'summary_large_image', title, description },
   }
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const { locale } = await getLocale()
+  const { locale, t } = await getLocale()
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'SoftwareApplication',
     name: 'AI Stickies', applicationCategory: 'DesignApplication', url: appUrl, operatingSystem: 'Web',
     offers: [
-      { '@type': 'Offer', name: 'Style previews', price: '0', priceCurrency: 'USD' },
-      ...(isStripeCheckoutConfigured() ? [
-        { '@type': 'Offer', name: '10 stickers', price: PACK_PRICE_CENTS / 100, priceCurrency: 'USD' }
-      ] : []),
+      { '@type': 'Offer', name: t('AI portrait', 'AI 角色', 'AI似顔絵', 'ภาพวาด AI'), price: '0', priceCurrency: getPackPrice('personal', locale).currency.toUpperCase() },
+      ...(isStripeCheckoutConfigured() ? PACK_PRODUCTS.map(id => {
+        const { currency, amount } = getPackPrice(id, locale)
+        return { '@type': 'Offer', name: packName(t, id), price: currency === 'jpy' ? amount : amount / 100, priceCurrency: currency.toUpperCase() }
+      }) : []),
     ],
   }
   return (
@@ -55,7 +57,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <LineProvider account={lineChannel()?.id ?? null}>{children}</LineProvider>
         </LocaleProvider>
         {process.env.VERCEL === '1' && <Usage />}
-        <Agentation />
+        {process.env.PLAYWRIGHT_TEST !== '1' && <Agentation />}
       </body>
     </html>
   )

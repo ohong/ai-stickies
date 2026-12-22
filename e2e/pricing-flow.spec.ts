@@ -2,7 +2,11 @@ import { expect, test } from '@playwright/test'
 
 test('pricing explains the one-time purchase and links to free previews', async ({ page }) => {
   await page.goto('/pricing')
-  await expect(page.getByRole('heading', { name: '10 stickers for $9.99' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Make eight replies for free' })).toBeVisible()
+  for (const price of ['$3.99', '$6.99', '$9.99']) {
+    await expect(page.getByText(price, { exact: true })).toBeVisible()
+  }
+  await expect(page.getByText(/needs LINE approval and may cost extra/)).toBeVisible()
   await page.getByRole('link', { name: 'Start free preview' }).click()
   await expect(page).toHaveURL(/\/create$/)
 })
@@ -70,4 +74,18 @@ test('an exhausted retry offers a private email instead of another checkout', as
   await page.goto(resultsUrl)
   await expect(page.getByRole('link', { name: /email support/i })).toHaveAttribute('href', /^mailto:help@example.com\?subject=.*order-1/)
   await expect(page.getByRole('button', { name: /retry purchased|buy 10/i })).toHaveCount(0)
+})
+
+test('the publishing guide follows the selected product without replacing the checkout tab', async ({ page }) => {
+  await page.route(`**/api/generations/${generationId}`, route => route.fulfill({ json: {
+    generation: { id: generationId, status: 'completed' },
+    checkoutAvailable: true,
+    previews: [{ id: previewId, styleName: 'Chibi', previewUrl: '/art/previews/chibi.png' }],
+  } }))
+  await page.goto('/create/styles?generationId=' + generationId)
+  const guide = page.getByRole('main').getByRole('link', { name: 'How it works' })
+  await expect(guide).toHaveAttribute('target', '_blank')
+  await expect(guide).toHaveAttribute('href', '/publish')
+  await page.getByRole('radio', { name: /Animated/ }).check()
+  await expect(guide).toHaveAttribute('href', '/publish?path=animated')
 })

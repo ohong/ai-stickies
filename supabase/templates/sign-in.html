@@ -6,10 +6,11 @@
       <p>Enter this code where you started signing in.</p>
       <p lang="zh-TW">請回到剛才的登入畫面，輸入下方驗證碼。</p>
       <p lang="ja">ログインを始めた画面に、このコードを入力してください。</p>
+      <p lang="th">กรอกรหัสนี้ในหน้าที่คุณเริ่มเข้าสู่ระบบ</p>
       <p style="background:#fff0c9;font-size:32px;letter-spacing:4px;font-weight:750;padding:16px 0;border-radius:18px">{{ .Token }}</p>
-      <p style="font-size:16px">Or open the link in the same browser.</p>
-      <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#c33323;color:#fff;padding:14px 26px;text-decoration:none;font-weight:bold;border-radius:40px">Sign in · <span lang="zh-TW">登入</span> · <span lang="ja">ログイン</span></a>
-      <p style="color:#70594f;font-size:15px;margin-top:34px">Keep this code private. If this wasn’t you, ignore this email.<br><span lang="zh-TW">請勿分享驗證碼。若非本人操作，請忽略這封信。</span><br><span lang="ja">コードを共有しないでください。お心当たりがない場合は、このメールを破棄してください。</span></p>
+      <p style="font-size:16px">Or open the link in the same browser.<br><span lang="zh-TW">或在同一個瀏覽器開啟連結。</span><br><span lang="ja">または同じブラウザでリンクを開いてください。</span><br><span lang="th">หรือเปิดลิงก์ในเบราว์เซอร์เดิม</span></p>
+      <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#c33323;color:#fff;padding:14px 26px;text-decoration:none;font-weight:bold;border-radius:40px">Sign in · <span lang="zh-TW">登入</span> · <span lang="ja">ログイン</span> · <span lang="th">เข้าสู่ระบบ</span></a>
+      <p style="color:#70594f;font-size:15px;margin-top:34px">Keep this code private. If this wasn’t you, ignore this email.<br><span lang="zh-TW">請勿分享驗證碼。若非本人操作，請忽略這封信。</span><br><span lang="ja">コードを共有しないでください。お心当たりがない場合は、このメールを破棄してください。</span><br><span lang="th">อย่าแชร์รหัสนี้ หากคุณไม่ได้ขอรหัส โปรดละเว้นอีเมลนี้</span></p>
     </div>
   </body>
 </html>

@@ -3,7 +3,10 @@ import { isLocale, localeCookie } from '@/src/lib/locale'
 import { updateSession } from '@/src/lib/supabase/middleware'
 
 export async function proxy(request: NextRequest) {
-  const language = request.nextUrl.pathname.slice(1)
+  const { pathname, searchParams } = request.nextUrl
+  const language = pathname === '/create/styles' || pathname === '/create/results'
+    ? searchParams.get('locale') ?? undefined
+    : pathname.slice(1)
   if (!isLocale(language)) return updateSession(request)
 
   request.cookies.set(localeCookie, language)

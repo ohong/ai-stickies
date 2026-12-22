@@ -8,6 +8,7 @@ import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/src/lib/supabase/client'
 import { Header } from '@/app/components/layout/header'
 import { useLocale } from '@/app/components/locale-provider'
+import { returnPath } from '../return-path'
 import { Icon, Mascot } from '@/app/components/brand'
 
 const showEmailCode = emailSignInMode() === 'code'
@@ -15,11 +16,13 @@ const showEmailCode = emailSignInMode() === 'code'
 function LoginContent() {
   const { t } = useLocale()
   const searchParams = useSearchParams()
-  const redirect = searchParams.get('next')
-  const next = redirect?.startsWith('/') && !/^\/[\/\\]/.test(redirect) && !/[\r\n\t]/.test(redirect) ? redirect : '/history'
+  const next = returnPath(searchParams.get('next'))
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
-  const [error, setError] = useState<'link' | 'send' | 'limit' | 'code' | null>(searchParams.has('error') ? 'link' : null)
+  const [error, setError] = useState<'link' | 'send' | 'limit' | 'code' | 'connection' | null>(
+    searchParams.get('error') === 'connection' ? 'connection' : searchParams.has('error') ? 'link' : null
+  )
+  const connectionError = t('We couldn’t connect. Try signing in again.', '無法連線，請再試一次登入。', '接続できませんでした。もう一度ログインしてください。', 'เชื่อมต่อไม่ได้ ลองเข้าสู่ระบบอีกครั้ง')
   const [isLoading, setIsLoading] = useState(false)
   const [sent, setSent] = useState(false)
   const [restoring, setRestoring] = useState(searchParams.get('error') === 'restore')
@@ -79,9 +82,9 @@ function LoginContent() {
         setRestoring(true)
         return
       }
-      setError(response.status === 429 ? 'limit' : 'code')
+      setError(response.status === 429 ? 'limit' : response.status >= 500 ? 'connection' : 'code')
     } catch {
-      setError('code')
+      setError('connection')
     } finally {
       setIsLoading(false)
     }
@@ -117,7 +120,9 @@ function LoginContent() {
       ) : restoring ? (
         <div className="mt-6 space-y-4">
           <h1 className="text-4xl">{t('You’re signed in', '已成功登入', 'ログインしました')}</h1>
-          <p role="alert">{t('We couldn’t restore your stickers. Try again here without requesting a new code.', '暫時無法取回貼圖，請直接重試，不必重新索取驗證碼。', 'スタンプを復元できませんでした。コードを再発行せず、ここでもう一度お試しください。')}</p>
+          <p role="alert">{showEmailCode
+            ? t('We couldn’t restore your stickers. Try again here without requesting a new code.', '暫時無法取回貼圖，請直接重試，不必重新索取驗證碼。', 'スタンプを復元できませんでした。コードを再発行せず、ここでもう一度お試しください。')
+            : t('We couldn’t restore your stickers. Try again here without requesting a new link.', '暫時無法取回貼圖，請直接重試，不必重新索取登入連結。', 'スタンプを復元できませんでした。ログインリンクを再発行せず、ここでもう一度お試しください。', 'กู้คืนสติกเกอร์ไม่ได้ ลองอีกครั้งที่นี่โดยไม่ต้องขอลิงก์ใหม่')}</p>
           <button ref={restoreButton} className="action" disabled={isLoading} onClick={restore}>
             {isLoading ? t('Restoring…', '正在取回…', '復元中…') : t('Restore my stickers', '取回我的貼圖', 'スタンプを復元')}
           </button>
@@ -134,7 +139,7 @@ function LoginContent() {
               <input ref={codeField} aria-label={t('Email code', '電子郵件驗證碼', '確認コード')} required autoComplete="one-time-code"
                 inputMode="numeric" pattern="[0-9]{6,10}" className="min-w-0 rounded-xl bg-white p-3 border border-input text-center text-2xl tracking-widest"
                 value={code} onChange={e => { setCode(e.target.value.normalize('NFKC').replace(/\D/g, '').slice(0, 10)); setError(null) }} />
-              {error && <p className="text-destructive" role="alert">{error === 'limit'
+              {error && <p className="text-destructive" role="alert">{error === 'connection' ? connectionError : error === 'limit'
                 ? t('Please wait a minute and try again.', '請稍候一分鐘再試。', '1分ほど待ってから再度お試しください。')
                 : t('We couldn’t verify that code. Check the latest email or request a new code.', '驗證失敗，請查看最新的信件或重新索取驗證碼。', 'コードを確認できませんでした。最新のメールを確認するか、再度コードを取得してください。')}</p>}
               <button type="submit" className="action" disabled={isLoading || code.length < 6}>
@@ -157,7 +162,7 @@ function LoginContent() {
               <input ref={emailField} className="block mt-2 rounded-xl w-full border border-input bg-white p-3" type="email" required
                 disabled={isLoading} autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
             </label>
-            {error && <p role="alert" className="text-destructive">{error === 'link'
+            {error && <p role="alert" className="text-destructive">{error === 'connection' ? connectionError : error === 'link'
               ? t('The link expired or opened in another browser. Request a new one here.', '連結已失效或是在其他瀏覽器開啟，請重新索取。', 'リンクが無効か別のブラウザで開かれました。もう一度お取り寄せください。')
               : error === 'limit' ? t('Please wait a minute before trying again.', '請稍候一分鐘再試。', '1分ほど待ってから再度お試しください。')
               : t('Couldn’t send the email. Check the address and try again.', '無法寄出電子郵件，請確認信箱後再試一次。', 'メールを送れませんでした。アドレスを確認してください。')}</p>}

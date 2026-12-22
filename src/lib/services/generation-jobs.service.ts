@@ -2,9 +2,11 @@ import { ImagePollPending } from '../ai/image-poll-pending'
 import { ImageRequiresSupport } from '../ai/image-requires-support'
 import { getImageProvider } from '../ai/provider'
 import { createAdminClient } from '../supabase/admin'
+import { ImageCapacityPending } from './image-job.service'
 import { generateStylePreviews } from './generation.service'
 import {
   generateStickerPack,
+  PackContinuation,
   repairSticker,
   type StickerJob,
 } from './pack.service'
@@ -47,6 +49,7 @@ async function runJob(job: StickerJob) {
         .throwOnError()
       await generateStylePreviews({
         jobId: job.id,
+        leaseToken: job.lease_token,
         provider,
         generationId: generation.id,
         uploadId: generation.upload_id,
@@ -59,13 +62,19 @@ async function runJob(job: StickerJob) {
     }
     success = true
   } catch (error) {
-    if (
-      error instanceof ImagePollPending &&
-      Date.now() - Date.parse(job.retry_started_at ?? job.created_at) < 30 * 60_000
-    ) {
+    const start = Math.max(Date.parse(job.retry_started_at ?? job.created_at),
+      error instanceof ImagePollPending && error.submittedAt ? Date.parse(error.submittedAt) : 0)
+    if (error instanceof PackContinuation || error instanceof ImageCapacityPending ||
+      (error instanceof ImagePollPending && Date.now() - start < 30 * 60_000)) {
+      const resume = error instanceof ImageCapacityPending
+        ? error.resumeAt
+        : new Date(Date.now() + 10_000)
       await db
         .from('generation_jobs')
-        .update({ lease_until: new Date(Date.now() + 10000).toISOString() })
+        .update({
+          lease_until: resume.toISOString(),
+          ...(error instanceof ImageCapacityPending && { budget_resume_at: resume.toISOString() }),
+        })
         .eq('id', job.id)
         .eq('lease_token', job.lease_token)
         .throwOnError()

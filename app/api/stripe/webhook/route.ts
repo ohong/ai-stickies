@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server'
 import Stripe from 'stripe'
-import { matchesPackOrder, recordPackPayment } from '@/src/lib/stripe/pack-payment'
+import { matchesPackOrder, reconcilePackCompletion, reconcilePackRefund } from '@/src/lib/stripe/pack-payment'
 import { runStickerJobs } from '@/src/lib/services/generation-jobs.service'
 
 export const runtime = 'nodejs'
@@ -26,6 +26,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unexpected Stripe event mode' }, { status: 400 })
   }
 
+  if ((event.type === 'charge.refunded' && event.data.object.refunded) ||
+      ((event.type === 'refund.created' || event.type === 'refund.updated') && event.data.object.status === 'succeeded')) {
+    try {
+      await reconcilePackRefund(event.data.object.payment_intent)
+    } catch {
+      console.error('Could not confirm sticker pack refund', event.id)
+      return NextResponse.json({ error: 'Refund reconciliation failed' }, { status: 500 })
+    }
+  }
+
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     const session = event.data.object
     if (session.metadata?.app === 'ai-stickies' && session.payment_status === 'paid') {
@@ -36,7 +46,7 @@ export async function POST(request: Request) {
       }
 
       try {
-        const generationId = await recordPackPayment(session, orderId)
+        const generationId = await reconcilePackCompletion(session, orderId)
         if (generationId) after(() => runStickerJobs(generationId))
       } catch (error) {
         console.error('Sticker pack order fulfillment failed', error)

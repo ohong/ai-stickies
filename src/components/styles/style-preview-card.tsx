@@ -16,7 +16,7 @@ export function StylePreviewCard({ styleName, previewUrl, isSelected, onSelect }
   return (
     <label data-selected={isSelected}>
       <input type="radio" name="sticker-style"
-        aria-label={t(`${styleName} style`, styleName, styleName)}
+        aria-label={t(`${styleName} style`, styleName, styleName, `สไตล์${styleName}`)}
         checked={isSelected} onChange={onSelect} />
       <Image src={previewUrl} alt="" width={140} height={140} unoptimized />
       <span>{styleName}</span>

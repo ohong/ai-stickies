@@ -55,7 +55,7 @@ export function PlatformExportModal({
         <button className="action" disabled={isExporting} onClick={() => onExport(platform, packId)}>
           <Icon name={platform === 'line' ? 'right' : 'download'} />
           {exportingPlatform ? t('Preparing ZIP…', '打包中…', 'ZIPを作成中…') : platform === 'line'
-            ? t('Choose 8 stickers', '選擇 8 張貼圖', '8枚選ぶ') : t(`Download for ${name}`, `下載 ${name} 圖檔`, `${name}用に保存`)}
+            ? t('Choose stickers', '選擇貼圖', 'スタンプを選ぶ', 'เลือกสติกเกอร์') : t(`Download for ${name}`, `下載 ${name} 圖檔`, `${name}用に保存`, `ดาวน์โหลดสำหรับ ${name}`)}
         </button>
       </DialogContent>
     </Dialog>

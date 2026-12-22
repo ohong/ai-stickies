@@ -5,6 +5,7 @@ import {
 import {
   exportFields,
   exportError,
+  marketplaceSize,
   packArchive,
   zipResponse,
   type ExportPack,
@@ -53,7 +54,7 @@ export async function POST(
       requirements: {
         mainImage: { width: 240, height: 240, status: 'valid' },
         tabImage: { width: 96, height: 74, status: 'valid' },
-        stickerCount: { count: 8, min: 8, max: 40, status: 'valid' },
+        stickerCount: { count: marketplaceSize(pack, ids), min: 8, max: 40, status: 'valid' },
         stickerDimensions: { status: 'valid' },
         fileSize: {
           size: zip.length + ' bytes',

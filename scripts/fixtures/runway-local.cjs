@@ -13,6 +13,7 @@ globalThis.fetch = async (input, init) => {
   const url = new URL(
     typeof input === 'string' || input instanceof URL ? input : input.url
   )
+  if (url.hostname.endsWith('.stripe.com')) throw new Error('Expected the local Stripe Node transport')
   if (url.hostname !== 'api.dev.runwayml.com') return fetchOriginal(input, init)
   const model = 'gen4_image_turbo'
   if (url.pathname.startsWith('/v1/routers/'))

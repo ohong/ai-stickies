@@ -1,8 +1,7 @@
 import Link from 'next/link'
-import Image from 'next/image'
 import { Header } from '@/app/components/layout/header'
 import { Footer } from '@/app/components/layout/footer'
-import { PACK_PRICE } from '@/src/constants/pack-price'
+import { LineTerms, PackOptions } from '@/app/components/pack-options'
 import { isStripeCheckoutConfigured } from '@/src/lib/config'
 import { getLocale } from '@/src/lib/server-locale'
 
@@ -12,31 +11,29 @@ export async function generateMetadata() {
 }
 
 export default async function PricingPage() {
-  const { t } = await getLocale()
+  const { locale, t } = await getLocale()
   const checkoutAvailable = isStripeCheckoutConfigured()
   return (
     <>
       <Header />
-      <main id="main-content" className="mx-auto max-w-2xl px-5 py-12 sm:pb-24 text-center">
-        <div className="flex items-end justify-center gap-2 mb-9">
-          {['wave','hero','sleep'].map((name, i) => <Image key={name} unoptimized src={`/art/${name}.webp`} alt="" width={150} height={150}
-            className={i === 1 ? 'w-[31%]' : i === 0 ? 'w-1/4 -rotate-12' : 'w-1/4 rotate-12'} />)}
-        </div>
-        <h1 className="text-4xl sm:text-6xl">{t(`10 stickers for ${PACK_PRICE}`, `10 張貼圖 US${PACK_PRICE}`, `10枚セット US${PACK_PRICE}`)}</h1>
-        <div className="mx-auto mt-6 max-w-lg space-y-4 text-balance text-lg leading-relaxed">
-          <p>{t('The free photo editor turns one picture into eight replies with editable words. All 100 themes, print sheets, wallpaper and LINE exports are included.',
-            '用一張照片就能免費做 8 張可編輯文字的日常貼圖。100 款主題、貼紙列印、桌布和 LINE 匯出都免費。',
-            '写真1枚で、言葉を変えられる8つの返事が無料で作れます。100種類のテーマ、印刷用シート、壁紙、LINE用の書き出しも無料です。')}</p>
+      <main id="main-content" className="mx-auto max-w-xl px-4 py-9 sm:pb-20 text-center">
+        <h1 className="text-4xl sm:text-5xl">{t('Make eight replies for free', '八張日常回覆免費做', '8つの返事を無料で作ろう', 'ทำ 8 ข้อความฟรี')}</h1>
+        <p className="my-4 text-lg text-balance leading-relaxed">
+          {t('Start with one free AI portrait or a photo cutout. Add your words, try all 100 themes and export for LINE.',
+            '免費試畫一張 AI 角色，或直接用照片去背。加上文字、任選 100 款主題，匯出給 LINE 使用。',
+            'AI似顔絵1枚か写真の切り抜きから、言葉を添えて100種類のテーマで遊べます。LINE用の書き出しも無料です。',
+            'เริ่มจากภาพวาด AI ฟรีหนึ่งรูปหรือรูปตัดพื้นหลัง ใส่คำพูด เลือกได้ครบ 100 ธีม แล้วส่งออกสำหรับ LINE')}
+        </p>
+        <div className="mb-9 flex flex-wrap items-center justify-center gap-4">
+          <Link className="action" href="/create">{t('Start free preview', '免費試做貼圖', '無料で試してみる')}</Link>
           <Link className="text-link" href="/create/instant">{t('Use the free photo editor','免費用照片做貼圖','無料で写真を切り抜く')}</Link>
-          <p>{t('Start with five free previews. You can share and save each one without signing in.',
-            '先免費試做 5 種畫風。每一張都可以分享和儲存，不用註冊。',
-            'まず5種類を無料でお試しください。ログインしなくても、1枚ずつ共有・保存できます。')}</p>
-          <p>{t('Choose a style for 10 new reactions, editable captions and one redraw. Pay once in US dollars. No subscription.',
-            '選一種畫風，製作 10 張不同表情的貼圖。可編輯文字，整組含一次重畫。美元計價，一次付清，不會自動續費。',
-            '好きな絵柄で10種類のリアクションを作れます。文字の編集とセットにつき1回の描き直しが可能です。米ドルでの買い切りです。')}</p>
-          {!checkoutAvailable && <p className="font-extrabold text-primary">{t('Pack purchases are temporarily unavailable.', '目前暫停販售貼圖組。', '現在、セットの販売は一時停止中です。')}</p>}
         </div>
-        <Link className="action action-large mt-8" href="/create">{t('Start free preview', '免費試做貼圖', '無料で試してみる')}</Link>
+        <h2 className="text-3xl">{t('Want a new pose for every reply?', '想每張都有不同動作嗎？', '一枚ずつ違うポーズにしたい？', 'อยากได้ท่าใหม่ทุกข้อความไหม')}</h2>
+        <p className="mt-2 mb-5">{t('Choose a pack after your preview. Pay once, no subscription.', '看完預覽再選購。單次付費，不用訂閱。', 'プレビューを見てから選べます。買い切りで月額料金はありません。', 'ดูตัวอย่างก่อนเลือกชุด จ่ายครั้งเดียว ไม่มีค่าสมาชิก')}</p>
+        {!checkoutAvailable && <p className="mb-4 font-extrabold text-primary">{t('Pack purchases are temporarily unavailable.', '目前暫停販售貼圖組。', '現在、セットの販売は一時停止中です。')}</p>}
+        <PackOptions locale={locale} />
+        <LineTerms locale={locale} />
+        <Link className="text-link" href="/create/samples">{t('See sample animations', '看看動態範例', '動くサンプルを見る', 'ดูตัวอย่างภาพเคลื่อนไหว')}</Link>
       </main>
       <Footer />
     </>

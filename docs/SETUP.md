@@ -6,8 +6,8 @@ Quick setup guide to get AI Stickies running.
 
 - Bun installed (`curl -fsSL https://bun.sh/install | bash`)
 - Active Supabase project
-- Optional Stripe account with one-time Price IDs for paid sticker pack purchases
-- An image provider credential (Gemini or Runway)
+- Optional Stripe account for one-time sticker pack purchases
+- An image provider credential (fal or Runway)
 - Optional Fireworks API key for prompt optimization; templates work without it
 
 ## Step 1: Environment Variables
@@ -32,12 +32,15 @@ FIREWORKS_API_KEY=your_optional_fireworks_key
 # Stripe
 STRIPE_SECRET_KEY=your_stripe_secret_key
 STRIPE_WEBHOOK_SECRET=your_endpoint_signing_secret
-STRIPE_STICKER_PACK_PRICE_ID=your_one_time_price_id
+STRIPE_SUPPORT_EMAIL=
+# Only needed to resume pre-catalog checkout attempts.
+STRIPE_STICKER_PACK_PRICE_ID=
+NEXT_PUBLIC_EMAIL_SIGN_IN=off
+NEXT_PUBLIC_LINE_LIFF_ID=
 CRON_SECRET=your_cron_secret
 
 # App Config (optional, has defaults)
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-SESSION_MAX_GENERATIONS=10
 SESSION_TTL_DAYS=1
 MAX_UPLOAD_SIZE_MB=10
 STICKER_WIDTH=370
@@ -55,17 +58,16 @@ bun install
 
 ## Step 3: Setup Supabase
 
-### Option A: Automatic Setup (Recommended)
+### Hosted database
+
+Use the existing AI Stickies project. Check that the linked project and the server URL refer to the intended environment. The private `uploads` and `stickers` buckets already exist on an established installation. Only use `bun scripts/setup-supabase.ts` to initialize missing buckets.
 
 ```bash
-bun scripts/setup-supabase.ts
+supabase migration list --linked
+supabase db push --linked --include-all --dry-run
 ```
 
-Then run migrations via Supabase CLI:
-
-```bash
-bun scripts/run-migrations.ts --linked
-```
+Check the pending list before running `bun scripts/run-migrations.ts --linked`. This invokes the Supabase CLI and includes every unapplied migration. Do not run it against production for a PR preview.
 
 The Supabase project must be active. If `bun scripts/verify-setup.ts` reports that the Supabase host cannot resolve, check the project status in the Supabase dashboard or with:
 
@@ -79,11 +81,11 @@ Use the existing AI Stickies project. Configure a verified SMTP sender and set t
 
 After verifying delivery, set `NEXT_PUBLIC_EMAIL_SIGN_IN=code` and rebuild. The `link` value supports a link-only template. A production build defaults to `off`, keeping sign-in and new sales unavailable while free sticker creation and existing order fulfillment continue. Development defaults to `link`.
 
-### Local database
+### Image capacity and deployment
 
-Run `supabase start` from this checkout to apply the full migration chain to a local database. Use the local API URL and keys reported by `supabase status` when testing the app. The migrations create both private storage buckets.
+Apply the pack products and image budget migrations together before enabling the new checkout. Drain ongoing generation before deployment. Keep the matching server code and database functions together during rollbacks.
 
-For an existing deployment, drain active generation requests before applying the release workflow migration. The migration preserves complete packs and refunds interrupted work.
+The `image_budget` row defaults to USD 5 per UTC day for free previews, USD 50 for paid work, and 12 concurrent requests. These are application admission limits. Provider billing may differ from estimates. Each signed-in account or anonymous browser session gets one free AI portrait per rolling 24 hours. Signing in merges guest usage into the account. Failed previews release the allowance. A signed-in user can reuse an existing portrait without another image request. Paid pack generation and included redraws do not reduce this allowance. The database enforces it for existing and new sessions. New checkout reserves the pack and redraw allowance before Stripe opens. An exhausted budget defers further work to the UTC reset. Keep the scheduled worker and cleanup routes enabled.
 
 ## Step 4: Verify Setup
 
@@ -106,17 +108,21 @@ For a full local release gate, run:
 bun run verify:local
 ```
 
-### Configure the $9.99 pack purchase
+### Configure paid sticker packs
 
-A customer chooses one preview and pays USD 9.99 for ten stickers in that style. The webhook and the order page can each confirm a paid Checkout Session. Both use the same database transaction to queue one job. A browser redirect alone never authorizes generation.
+Follow [Checkout and account recovery](./CHECKOUT.md) for SMTP, callback URLs, Stripe permissions, webhook event types, refund handling and sandbox checks. Use the hosted development database and Stripe sandbox for test purchases. Production uses the AI Stickies Supabase project (`gyzryqugrswegbtrokzi`) and Side Projects Stripe account (`acct_1EIUJTIBnfILku1P`).
 
-1. Use the existing Side Projects Stripe account (`acct_1EIUJTIBnfILku1P`). Its live AI Stickies one-time price is `price_1UlONKIBnfILku1PiCnTkCau`. Use a corresponding sandbox price for local checkout tests.
-2. Point a Stripe webhook at `https://aistickies.com/api/stripe/webhook` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`.
-3. Set `STRIPE_STICKER_PACK_PRICE_ID`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in Vercel Production. Store the two secrets as sensitive values. For a restricted key, grant Checkout Sessions write and Payment Intents read so the app can resume checkout. The price verifier also reads Prices and Products. To import the existing live account with a managed credential, use [Stripe for Vercel](https://vercel.com/ohong-projects/~/integrations/stripe).
-4. Set `STRIPE_SUPPORT_EMAIL` to the account’s customer support address. Only signed-in buyers with a failed order see a link to it. The buyer reviews and sends the request in their email app.
-5. Set `CRON_SECRET` for scheduled worker recovery and cleanup. Redeploy to load the settings. Run `VERCEL_ENV=production bun run verify:payments` to verify the live price. Workers recover unattended jobs every five minutes. Cleanup runs daily.
+| Pack | Stickers | Redraws | English and Thai | Japanese | Traditional Chinese |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Personal | 8 | 1 | US$3.99 | ¥500 | NT$99 |
+| Animated | 8 | 2 | US$6.99 | ¥900 | NT$179 |
+| Deluxe | 24 | 3 | US$9.99 | ¥1,480 | NT$249 |
 
-Use an existing hosted development database and the Stripe sandbox for test purchases. Production uses the existing AI Stickies Supabase project (`gyzryqugrswegbtrokzi`).
+The server supplies inline prices. Keep the original production price `price_1UlONKIBnfILku1PiCnTkCau` configured only for retries of legacy ten-sticker checkouts. New sales require a signed-in account and an available generation budget. Webhook delivery and reopening the order can each confirm a payment. A redirect alone never authorizes generation.
+
+### LINE sharing
+
+See [LINE integration](./LINE_INTEGRATION.md) for LIFF setup, device checks and temporary image retention.
 
 ### Optional LINE Official Account
 
@@ -164,7 +170,7 @@ Visit http://localhost:3000
 
 ### Checkout is unavailable
 
-Check that the Stripe key, price and webhook secret all belong to the same account and mode. Run `bun run verify:payments` to check the price.
+Check that sign-in is enabled and the Stripe key and webhook secret belong to the same account and mode. Run `bun run verify:payments` to check read access and print local prices. Check the daily image budget if the app reports a capacity limit.
 
 ### "Upload failed"
 
@@ -180,11 +186,11 @@ Check that the Stripe key, price and webhook secret all belong to the same accou
 
 ## Testing the Full Flow
 
-1. Open `/en`, `/zh-TW` or `/ja`. Choose **Make your stickers**.
+1. Open `/en`, `/zh-TW`, `/th` or `/ja`. Choose **Make your stickers**.
 2. Choose **Try this photo instead** to test real sample previews without using the image provider. Pick a style, add a message and save the PNG. On a phone with file sharing, choose **Share** and then LINE.
-3. To test generation, open `/create?new=1`, upload a photo and choose **Preview my stickers**. This submits up to five paid provider requests.
+3. To test generation, open `/create?new=1`, upload a photo and choose **Preview my stickers**. This requests one provider image and can incur a charge.
 4. Reopen **My stickers** in the same browser. Check the preview and its thumbnail.
-5. With sign-in and Stripe sandbox checkout configured, choose one style, sign in, pay the $9.99 test price and download the ten-sticker ZIP.
+5. With sign-in and Stripe sandbox checkout configured, choose a product, sign in, verify the regional price, complete a sandbox payment and download the eight- or 24-sticker ZIP.
 6. To test publishing, use a disposable local pack. Unpublish it and check that its page, images and ZIP are unavailable in a new browser session.
 
 ## Next Steps
@@ -221,7 +227,7 @@ Create a dedicated router with `POST https://api.dev.runwayml.com/v1/routers` us
 
 Save its UUID and slug in the server environment. The app checks the router before each submission and refuses missing or over-budget configuration. Every request produces one 1024px image. One confirmed internal task failure may retry once, for at most 4 credits ($0.04) total per image. Ambiguous network errors, timeouts, and moderation failures never trigger a paid retry. Runway never falls back to another provider automatically.
 
-At Runway's published rate of $0.01 per credit, one image costs $0.02, five previews normally cost $0.10, and a ten-sticker pack normally costs $0.20. Worst-case confirmed-failure retries double these totals. This is image API spend, excluding optional prompt generation, hosting, storage, and tax.
+At Runway's published rate of $0.01 per credit, one preview costs $0.02, eight images normally cost $0.16 and 24 images normally cost $0.48 before redraws. Worst-case confirmed-failure retries double these totals. This is image API spend, excluding optional prompt generation, hosting, storage, and tax.
 
 `bun scripts/test-providers.ts` checks the router without billing. Add `--live` to generate and inspect one image for at most $0.04 including a confirmed-failure retry. Reference uploads are normalized below Runway's data-URI limit. Edge-connected white backgrounds are removed before PNG resizing.
 
@@ -231,4 +237,4 @@ Official references: [Runway pricing](https://docs.dev.runwayml.com/guides/prici
 
 The private `stickers` bucket must accept PNG and ZIP files up to 10 MB for pack archives. Individual stickers remain capped at 300 KB by image processing. `scripts/setup-supabase.ts` applies these bucket settings.
 
-Run `bash scripts/verify-local-release.sh` to exercise sign-in, paid fulfillment, editing and downloads against local Supabase with signed Stripe test events and fixture images.
+The CI database job runs `bash scripts/verify-local-release.sh` against disposable Supabase data with signed Stripe fixtures and simulated images. It covers sign-in, legacy and current entitlements, refund revocation, editing and downloads.
