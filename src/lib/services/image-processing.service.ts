@@ -106,13 +106,14 @@ export async function createTabImage(
   stickerBuffer: Buffer,
   options?: { width?: number; height?: number }
 ): Promise<Buffer> {
+  const width = options?.width ?? TAB_IMAGE_DIMENSIONS.width
+  const height = options?.height ?? TAB_IMAGE_DIMENSIONS.height
+  const background = { r: 0, g: 0, b: 0, alpha: 0 }
+  // Downsampling can bleed faint pixels into the last transparent row.
+  const inset = Math.min(width, height) >= 5 ? 2 : 0
   return sharp(stickerBuffer)
-    .resize({
-      width: options?.width ?? TAB_IMAGE_DIMENSIONS.width,
-      height: options?.height ?? TAB_IMAGE_DIMENSIONS.height,
-      fit: 'contain',
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    })
+    .resize(width - 2 * inset, height - 2 * inset, { fit: 'contain', background })
+    .extend({ top: inset, bottom: inset, left: inset, right: inset, background })
     .withMetadata({ density: 72 })
     .png({ compressionLevel: 9 })
     .toBuffer()

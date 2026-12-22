@@ -29,6 +29,8 @@
 .studio-tool { display: inline-flex; align-items: center; gap: 6px; justify-content: center; min-height: 44px; padding: 5px 10px; font-weight: 800; border-radius: 24px; }
 .studio-tool:hover, .studio-tool[aria-expanded=true] { background: #ffedc2; }
 .studio-tool:disabled { opacity: .56; }
+.edit-actions { display: grid; grid-template-columns: 1.35fr 1fr .9fr; gap: 2px; max-width: 455px; }
+.edit-actions .studio-tool { flex-direction: column; gap: 3px; line-height: 1.2; padding-inline: 3px; border-radius: 14px; }
 .make-eight { background: #ffdf76; border: 1.5px solid #40281b; padding-inline: 16px; box-shadow: 0 2px 0 #40281b; }
 .make-eight:hover { background: #ffce3b; }
 .keep-row { margin: 15px auto 0; }
