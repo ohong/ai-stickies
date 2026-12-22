@@ -19,12 +19,26 @@ if (base !== 'http://localhost:34681' ||
     process.env.STRIPE_WEBHOOK_SECRET !== 'whsec_local_fixture') {
   throw new Error('Run bash scripts/verify-local-release.sh with the local Supabase stack')
 }
-await verifyImageBudget()
 const admin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SECRET_KEY!,
   { auth: { persistSession: false, autoRefreshToken: false } }
 )
+// The upload finalization trigger requires an actual object in the private bucket.
+const budgetPhotos = [randomUUID() + '/budget.png', randomUUID() + '/budget.png']
+const bucket = admin.storage.from('uploads')
+try {
+  const photo = await readFile('public/stickers/chibi/01.png')
+  for (const path of budgetPhotos) {
+    const { error } = await bucket.upload(path, photo, { contentType: 'image/png' })
+    if (error) throw error
+  }
+  await verifyImageBudget(budgetPhotos)
+} finally {
+  const { error } = await bucket.remove(budgetPhotos)
+  if (error) throw error
+}
+
 const email = `release-${randomUUID()}@example.com`
 const password = randomUUID() + randomUUID()
 const { data: created, error: createError } = await admin.auth.admin.createUser(

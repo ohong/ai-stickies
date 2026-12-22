@@ -1,7 +1,7 @@
 import { SQL } from 'bun'
 
 // Only the disposable CI database. Roll back even when every assertion passes.
-export async function verifyImageBudget() {
+export async function verifyImageBudget(paths) {
   const url = new URL(process.env.LOCAL_FIXTURE_DB_URL)
   if (url.hostname !== '127.0.0.1' || url.port !== '55342' || url.search)
     throw new Error('Expected the local release fixture database')
@@ -12,6 +12,7 @@ export async function verifyImageBudget() {
       await tx`UPDATE image_budget SET free_usd = 0.25, paid_usd = 0, concurrent_requests = 1`
       await tx`UPDATE image_spend SET submitted_at = now() - interval '2 days'`
       await tx`UPDATE image_holds SET day = current_date - 2`
+      await tx`SELECT set_config('fixture.photo', ${paths[0]}, true), set_config('fixture.other_photo', ${paths[1]}, true)`
       await tx`SET LOCAL ROLE service_role`
       await tx`
         DO $$
@@ -24,7 +25,7 @@ export async function verifyImageBudget() {
             THEN RAISE EXCEPTION 'Unprivileged budget access'; END IF;
           INSERT INTO sessions(max_generations) VALUES(10) RETURNING id INTO s;
           INSERT INTO uploads(session_id,storage_path,mime_type,size_bytes)
-            VALUES(s,'fixture','image/png',1) RETURNING id INTO photo;
+            VALUES(s,current_setting('fixture.photo'),'image/png',1) RETURNING id INTO photo;
           PERFORM start_sticker_jobs(g,s,NULL,'{}',photo,p_provider=>'nano-banana-3');
           PERFORM start_sticker_jobs(g,s,NULL,'{}',photo,p_provider=>'nano-banana-3');
           IF (SELECT count(*) FROM generation_jobs WHERE generation_id=g) <> 1
@@ -37,7 +38,7 @@ export async function verifyImageBudget() {
           END;
           INSERT INTO sessions DEFAULT VALUES RETURNING id INTO other_session;
           INSERT INTO uploads(session_id,storage_path,mime_type,size_bytes)
-            VALUES(other_session,'fixture-other','image/png',1) RETURNING id INTO other_photo;
+            VALUES(other_session,current_setting('fixture.other_photo'),'image/png',1) RETURNING id INTO other_photo;
           BEGIN
             PERFORM start_sticker_jobs(denied,other_session,NULL,'{}',other_photo,p_provider=>'nano-banana-3');
             RAISE EXCEPTION 'Accepted an over-budget preview';
