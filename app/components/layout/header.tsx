@@ -76,6 +76,7 @@ export function Header() {
                 <Link href="#examples">{t('Examples', '貼圖範例', '作例')}</Link>
               </>
             ) : <Link href="/create">{t('Create', '製作貼圖', 'スタンプを作る')}</Link>}
+            <Link href="/line">{t('My LINE images', '我的 LINE 圖片', 'LINE用の画像', 'รูปสำหรับ LINE')}</Link>
             <Link href="/pricing">{t('Pricing', '價格', '料金')}</Link>
             {current !== '/' && !isLocale(current.slice(1)) &&
               <Link href="/collection">{t('My album','我的相簿','マイアルバム')}</Link>}

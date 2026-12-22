@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { POST as handoff } from '@/app/api/line/handoff/route'
+import { POST as liff } from '@/app/api/line/liff/route'
 import { POST as webhook } from '@/app/api/line/webhook/route'
 import { createAdminClient } from '@/src/lib/supabase/admin'
 
@@ -21,7 +22,7 @@ let failSigning = false
 let replyStatus = 200
 let timeout = false
 
-async function transfer(file?: Buffer, origin = testApp) {
+async function transfer(file?: Buffer, origin = testApp, path = 'handoff') {
   const image =
     file ??
     (await sharp({
@@ -30,8 +31,9 @@ async function transfer(file?: Buffer, origin = testApp) {
       .composite([{ input: { create: { width: 160, height: 175, channels: 4, background: '#cad148' } } }])
       .png()
       .toBuffer())
-  return handoff(
-    new Request(testApp + '/api/line/handoff', {
+  const handler = path === 'handoff' ? handoff : liff
+  return handler(
+    new Request(testApp + '/api/line/' + path, {
       method: 'POST',
       headers: { origin, 'content-type': 'image/png' },
       body: new Uint8Array(image),
@@ -194,7 +196,9 @@ it('expires unused pickup codes even before the scheduled storage cleanup', asyn
   vi.setSystemTime(Date.now() + 16 * 60_000)
   await deliver(decodeURIComponent(new URL(url).search.slice(1)), { redelivery: false })
   expect(replies).toHaveLength(1)
-  expect((await replies[0].json()).messages).toEqual([{ type: 'text', text: expect.stringContaining('new code') }])
+  expect((await replies[0].json()).messages).toEqual([
+    { type: 'text', text: expect.stringContaining('new code') },
+  ])
 })
 
 it('retries a rejected request but never double-sends a concurrent or ambiguous pickup', async () => {
@@ -236,4 +240,123 @@ it('finishes unrelated events and accepts redelivery after a transient signing f
   expect(replies).toHaveLength(2)
   const recipients = await Promise.all(replies.map(async reply => (await reply.json()).replyToken))
   expect(recipients.sort()).toEqual(['second-token', 'token-from-line'])
+})
+
+function redeem(code: string, origin = testApp) {
+  return liff(
+    new Request(testApp + '/api/line/liff', {
+      method: 'POST',
+      body: code,
+      headers: { origin, 'content-type': 'text/plain' },
+    })
+  )
+}
+
+it('moves a single PNG into LIFF exactly once without bot credentials or any message send', async () => {
+  vi.stubEnv('NEXT_PUBLIC_LINE_LIFF_ID', '1234567890-Fixture')
+  vi.stubEnv('LINE_CHANNEL_SECRET', '')
+  const res = await transfer(undefined, testApp, 'liff?launch')
+  expect(res.headers.get('cache-control')).toContain('no-store')
+  const { code, expiresAt } = await res.json()
+  expect(code).toMatch(/^liff-[\w-]{27}$/)
+  expect(expiresAt).toBe(Date.now() + 15 * 60_000)
+  expect((await redeem(code.slice(5))).status).toBe(400)
+  expect((await redeem(code, 'https://elsewhere.invalid')).status).toBe(403)
+  failSigning = true
+  expect((await redeem(code)).status).toBe(503)
+  const claims = await Promise.all([redeem(code), redeem(code)])
+  expect(claims.map(res => res.status).sort()).toEqual([200, 410])
+  const { message, expiresAt: expiry } = await claims.find(res => res.ok)!.json()
+  expect(expiry).toBe(Date.now() + 20 * 60_000)
+  expect(message).toEqual({
+    type: 'image',
+    originalContentUrl: expect.stringContaining(code + '.png?token=fixture'),
+    previewImageUrl: expect.stringContaining(code + '-preview.png?token=fixture'),
+  })
+  expect(replies).toHaveLength(0)
+})
+
+it('expires unused LIFF links and validates direct picker uploads', async () => {
+  vi.stubEnv('NEXT_PUBLIC_LINE_LIFF_ID', '')
+  expect((await transfer(undefined, testApp, 'liff')).status).toBe(503)
+  vi.stubEnv('NEXT_PUBLIC_LINE_LIFF_ID', '1234567890-Fixture')
+  expect((await transfer(Buffer.from('bad'), testApp, 'liff')).status).toBe(400)
+  const { code } = await (await transfer(undefined, testApp, 'liff?launch')).json()
+  expect((await transfer(undefined, testApp, 'liff')).status).toBe(429)
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect((await redeem(code)).status).toBe(410)
+  const direct = await transfer(undefined, testApp, 'liff')
+  expect((await direct.json()).message.type).toBe('image')
+  expect(replies).toHaveLength(0)
+})
+
+async function sheet(count = 8, opaque = false) {
+  return sharp({
+    create: { width: 1480, height: 640, channels: 4, background: opaque ? '#111111' : '#00000000' },
+  })
+    .composite(
+      Array.from({ length: count }, (_, index) => ({
+        input: { create: { width: 180, height: 160, channels: 4 as const, background: '#ffff66' } },
+        left: 370 * (index % 4) + 80,
+        top: 320 * Math.floor(index / 4) + 60,
+      }))
+    )
+    .withMetadata()
+    .png()
+    .toBuffer()
+}
+
+it('stores one clean eight-image sheet with one-time pickup and a five-minute signed URL', async () => {
+  vi.stubEnv('NEXT_PUBLIC_LINE_LIFF_ID', '1234567890-Fixture')
+  vi.stubEnv('LINE_CHANNEL_SECRET', '')
+  const image = await sheet()
+  const response = await transfer(image, testApp, 'liff?sheet')
+  expect(response.status).toBe(200)
+  const { code, expiresAt } = await response.json()
+  expect(code).toMatch(/^set-[\w-]{27}$/)
+  expect(expiresAt).toBe(Date.now() + 15 * 60_000)
+  expect(uploads.size).toBe(1)
+  expect(pending.size).toBe(1)
+  const file = uploads.get(code + '.png')!
+  const info = await sharp(file).metadata()
+  expect(info).toMatchObject({ width: 1480, height: 640, channels: 4, format: 'png' })
+  expect(info.exif).toBeUndefined()
+  expect(info.icc).toBeUndefined()
+  expect((await transfer(image, testApp, 'liff?sheet')).status).toBe(429)
+  expect((await redeem('liff-' + code.slice(4))).status).toBe(410)
+  const claims = await Promise.all([redeem(code), redeem(code)])
+  expect(claims.map(res => res.status).sort()).toEqual([200, 410])
+  expect(await claims.find(res => res.ok)!.json()).toEqual({
+    sheetUrl: expect.stringContaining(code + '.png?token=fixture'),
+    expiresAt: Date.now() + 5 * 60_000,
+  })
+  vi.setSystemTime(Date.now() + 20_000)
+  const other = await (await transfer(image, testApp, 'liff?sheet')).json()
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect((await redeem(other.code)).status).toBe(410)
+  expect(replies).toHaveLength(0)
+})
+
+it('rejects oversized, invalid, animated, opaque and incomplete sheets before reserving storage', async () => {
+  vi.stubEnv('NEXT_PUBLIC_LINE_LIFF_ID', '1234567890-Fixture')
+  const upload = (image?: Buffer) => transfer(image, testApp, 'liff?sheet')
+  expect((await upload(Buffer.alloc(3.75 * 1024 * 1024 + 1))).status).toBe(413)
+  const image = await sheet()
+  const animation = Buffer.concat([
+    image.subarray(0, 33),
+    Buffer.from('000000086163544c000000020000000000000000', 'hex'),
+    image.subarray(33),
+  ])
+  for (const bad of [
+    undefined,
+    Buffer.from('fake'),
+    image.subarray(0, -1),
+    animation,
+    await sheet(7),
+    await sheet(8, true),
+  ]) {
+    expect((await upload(bad)).status).toBe(400)
+  }
+  expect(uploads.size).toBe(0)
+  expect(pending.size).toBe(0)
 })

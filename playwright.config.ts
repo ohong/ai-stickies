@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Both the runner and its app must use the same non-production LIFF fixture.
+process.env.NEXT_PUBLIC_LINE_LIFF_ID ??= '1234567890-Fixture'
 const port = process.env.PLAYWRIGHT_PORT ?? '34183'
 const baseURL = `http://localhost:${port}`
 
@@ -26,6 +28,7 @@ export default defineConfig({
     },
   ],
   webServer: {
+    env: { NEXT_PUBLIC_LINE_LIFF_ID: process.env.NEXT_PUBLIC_LINE_LIFF_ID },
     command: `bun run dev --port ${port}`,
     url: baseURL,
     reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === 'true',

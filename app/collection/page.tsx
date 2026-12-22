@@ -8,6 +8,7 @@ import { Header } from '@/app/components/layout/header'
 import { Icon, Mascot } from '@/app/components/brand'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ShareFile, useFileUrl } from '@/src/components/studio/share-file'
+import { GiftDialog } from '@/src/components/studio/gift'
 import { SheetDialog } from '@/src/components/studio/sheet-dialog'
 import { CreatorHelp } from '@/src/components/studio/replies'
 import { getAlbum, changeStickers, type SavedSticker } from '@/src/lib/studio/collection'
@@ -17,7 +18,7 @@ import { isLineCount, LINE_SPECS } from '@/src/constants/line-specs'
 import '@/src/components/studio/editor.css'
 import './album.css'
 
-type View = 'open' | 'move' | 'delete' | 'print' | 'wallpaper' | 'line'
+type View = 'gift' | 'open' | 'move' | 'delete' | 'print' | 'wallpaper' | 'line'
 type Action = Parameters<typeof changeStickers>[1]
 
 function Sticker({ item, large }: { item: SavedSticker; large?: boolean }) {
@@ -167,7 +168,7 @@ function Organize({
               {t('Cancel', '取消', 'キャンセル')}
             </button>
             <button className="action" type="button" onClick={() => change('delete')}>
-              {t('Delete ' + items.length, '刪除 ' + items.length + ' 張', items.length + '枚を削除')}
+              {t('Delete ' + items.length, '刪除 ' + items.length + ' 張', items.length + '枚を削除', `ลบ ${items.length} รูป`)}
             </button>
           </div>
         ) : (
@@ -215,6 +216,10 @@ function Actions({ setView }: { setView: (view: View) => void }) {
   const { t } = useLocale()
   return (
     <div className="album-actions">
+      <button type="button" onClick={() => setView('gift')}>
+        <Icon name="mail" size={18} />
+        {t('Gift', '送禮', 'ギフト', 'ของขวัญ')}
+      </button>
       <button type="button" onClick={() => setView('print')}>
         <Icon name="print" size={18} />
         {t('Print', '列印', '印刷')}
@@ -249,7 +254,11 @@ export default function Collection() {
   const refresh = useCallback(async () => {
     try {
       const records = await getAlbum()
-      setItems(records)
+      setItems(previous => {
+        // Album edits change metadata only. Keep prepared LINE transfers attached to their file.
+        const files = new Map(previous?.map(item => [item.id, item.file] as const))
+        return records.map(item => ({ ...item, file: files.get(item.id) ?? item.file }))
+      })
       setError(false)
       setFolder(old => (records.some(item => item.folder === old) ? old : ''))
       setSelected(old => old.filter(id => records.some(item => item.id === id)))
@@ -330,6 +339,10 @@ export default function Collection() {
           <Link className="text-link" href="/create/instant">
             <Icon name="plus" size={18} />
             {t('Make stickers', '製作貼圖', 'スタンプを作る')}
+          </Link>
+          <Link className="studio-tool" href="/gift">
+            <Icon name="mail" size={18} />
+            {t('Open a gift', '開啟禮物', 'ギフトを開く', 'เปิดของขวัญ')}
           </Link>
           <Link className="studio-tool" href="/history">
             <Icon name="album" size={18} />
@@ -475,7 +488,7 @@ export default function Collection() {
                         aria-label={t(
                           'Favorite ' + item.name,
                           '收藏「' + item.name + '」',
-                          item.name + 'をお気に入りに追加'
+                          item.name + 'をお気に入りに追加', `รายการโปรด ${item.name}`
                         )}
                         onClick={() => change({ favorite: !item.favorite }, [item.id])}
                       >
@@ -490,10 +503,10 @@ export default function Collection() {
               <div className="album-tray">
                 <div className="editor-tools">
                   <strong aria-live="polite">
-                    {t(count + ' selected', '已選 ' + count + ' 張', count + '枚を選択中')}
+                    {t(count + ' selected', '已選 ' + count + ' 張', count + '枚を選択中', `เลือกแล้ว ${count} รูป`)}
                   </strong>
                   <button className="action" type="button" disabled={!line} onClick={() => setView('line')}>
-                    LINE ZIP
+                    {t('LINE ZIP', '下載 LINE ZIP', 'LINE用ZIP')}
                   </button>
                 </div>
                 {!line && (
@@ -510,6 +523,7 @@ export default function Collection() {
             )}
           </>
         )}
+        {first && view === 'gift' && <GiftDialog items={chosen} close={close} />}
         {first && view === 'open' && (
           <Dialog
             open

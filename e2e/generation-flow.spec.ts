@@ -172,7 +172,7 @@ test.describe('Choose a sticker style', () => {
     await page.goto(stylesUrl)
     await page.getByRole('radio', { name: 'Minimalist style' }).click()
     await page.getByRole('button', { name: 'Buy 10 stickers · $9.99' }).click()
-    await expect(page.getByRole('status')).toContainText('Checkout canceled')
+    await expect(page.getByRole('status').filter({hasText: 'Checkout canceled'})).toBeVisible()
     await expect(page.getByRole('radio', { name: 'Minimalist style' })).toBeChecked()
   })
 })
@@ -249,7 +249,7 @@ test('the first preview stays usable while the others are drawing', async ({ pag
     previews: [mockPreviews[0]],
   })
   await page.goto(`/create/styles?generationId=${MOCK_GENERATION_ID}`)
-  await expect(page.getByRole('status')).toContainText('1 of 5 ready')
+  await expect(page.getByRole('status').filter({hasText: '1 of 5 ready'})).toBeVisible()
   await page.getByRole('radio', { name: 'Chibi style' }).check()
   const saved = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Save image' }).click()
