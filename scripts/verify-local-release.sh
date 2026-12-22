@@ -9,6 +9,7 @@ export IMAGE_PROVIDER=runway RUNWAY_API_KEY=local-fixture RUNWAY_IMAGE_ROUTER_ID
 export CRON_SECRET=local-fixture-cron FIREWORKS_API_KEY='' STRIPE_SECRET_KEY=sk_test_local_fixture STRIPE_WEBHOOK_SECRET=whsec_local_fixture
 export NEXT_PUBLIC_EMAIL_SIGN_IN=code STRIPE_STICKER_PACK_PRICE_ID='' NEXT_PUBLIC_LINE_LIFF_ID=1234567890-Fixture
 export NEXT_PUBLIC_APP_URL=http://localhost:34681 LIVE_E2E_URL=http://localhost:34681 NEXT_TELEMETRY_DISABLED=1
+STRIPE_SUPPORT_EMAIL=support@example.com bun scripts/verify-setup.ts --line --payments
 if curl -fsS "$LIVE_E2E_URL" >/dev/null 2>&1; then echo 'Local verification port is occupied' >&2; exit 1; fi
 log=$(mktemp)
 fixture_dir=$(mktemp -d)
