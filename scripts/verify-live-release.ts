@@ -1,12 +1,12 @@
 /** Exercise the release against local Supabase, fixture images and signed Stripe test events. */
 import { createClient } from '@supabase/supabase-js'
 import { createServerClient } from '@supabase/ssr'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import Stripe from 'stripe'
 import { startStripeFixture } from './fixtures/local-stripe'
-import { verifyImageArchive } from './fixtures/local-exports'
+import { verifyCombinedArchive, verifyImageArchive } from './fixtures/local-exports'
 import { verifyImageBudget } from './fixtures/local-budget.mjs'
 import { seedLegacyOrder, verifyCheckoutBudget } from './fixtures/local-orders.mjs'
 import { verifyLinePickup } from './fixtures/local-line'
@@ -334,7 +334,6 @@ try {
   if (!downloaded.ok) throw new Error('Download failed')
   const zip = Buffer.from(await downloaded.arrayBuffer())
   if (zip.toString('ascii', 0, 2) !== 'PK') throw new Error('Invalid ZIP')
-  await writeFile('/tmp/ai-stickies-live-pack.zip', zip)
   const denied = await fetch(`${base}/api/packs/${pack.id}/download`)
   if (![401, 403].includes(denied.status))
     throw new Error(`Private download allowed: ${denied.status}`)
@@ -507,7 +506,10 @@ try {
       .select('storage_path,sequence_number')
       .eq('pack_id', pack.id)
       .throwOnError()
-    for (let i = 0; i < 3; i++) {
+    // Caption choice and PNG compression affect how many packs cross the streaming threshold.
+    const copies = Math.ceil((4.5 * 1024 * 1024) / zip.length)
+    if (copies > 12) throw new Error('Unexpectedly small fixture pack: ' + zip.length)
+    for (let i = 0; i < copies; i++) {
       const { data: copy } = await admin
         .from('sticker_packs')
         .insert({
@@ -526,14 +528,7 @@ try {
     const combined = await api(
       '/api/session/download-all?generationId=' + generationId
     )
-    const bytes = Buffer.from(await combined.arrayBuffer())
-    if (
-      !combined.ok ||
-      bytes.length <= 4.5 * 1024 * 1024 ||
-      bytes.subarray(0, 2).toString() !== 'PK'
-    )
-      throw new Error('Large combined archive failed')
-    console.log('Combined archive downloaded:', bytes.length, 'bytes')
+    await verifyCombinedArchive(combined, copies + 1)
     const orphanPath = randomUUID() + '/unclaimed.png'
     const sample = await readFile('public/stickers/chibi/01.png')
     await admin.storage

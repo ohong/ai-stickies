@@ -4,6 +4,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
+export async function verifyCombinedArchive(response: Response, count: number) {
+  if (!response.ok) throw new Error('Combined download returned HTTP ' + response.status)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  if (bytes.length <= 4.5 * 1024 * 1024) throw new Error('Combined download too small: ' + bytes.length)
+  const temporary = await mkdtemp(join(tmpdir(), 'combined-archive-'))
+  try {
+    const path = join(temporary, 'combined.zip')
+    await writeFile(path, bytes)
+    execFileSync('unzip', ['-tqq', path])
+    const files = execFileSync('unzip', ['-Z1', path], { encoding: 'utf8' }).trim().split('\n')
+    if (files.length !== count || files.some(file => !file.endsWith('.zip'))) {
+      throw new Error('Incomplete combined download: ' + files.length + ' of ' + count)
+    }
+    console.log('Combined archive downloaded:', bytes.length, 'bytes in', count, 'packs')
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
+  }
+}
+
 export async function verifyImageArchive(
   response: Response,
   platform: 'line' | 'whatsapp',
