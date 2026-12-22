@@ -354,10 +354,13 @@ test('a Traditional Chinese visitor makes a free sticker and keeps it when chang
   expect(checkoutCalls).toBe(0)
 })
 
-test('Back to a shared landing page restores its language and help links', async ({ page }) => {
+test('Back to a shared landing page restores its language and help links', async ({ page, isMobile }) => {
   await page.goto('/en')
-  const menu = page.getByRole('button', { name: 'Menu' })
-  if (await menu.isVisible()) await menu.click()
+  if (isMobile) {
+    const menu = page.getByRole('button', { name: 'Menu' })
+    await menu.click()
+    await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  }
   await page.getByRole('link', { name: 'Pricing' }).click()
   await expect(page).toHaveURL(/\/pricing$/)
   await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW')
