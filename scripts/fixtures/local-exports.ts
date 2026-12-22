@@ -6,7 +6,8 @@ import sharp from 'sharp'
 
 export async function verifyImageArchive(
   response: Response,
-  platform: 'line' | 'whatsapp'
+  platform: 'line' | 'whatsapp',
+  count = platform === 'line' ? 8 : 10
 ) {
   if (!response.ok) throw new Error(platform + ' export failed')
   const temporary = await mkdtemp(join(tmpdir(), 'sticker-archive-'))
@@ -18,7 +19,7 @@ export async function verifyImageArchive(
       .split('\n')
     const ext = platform === 'line' ? 'png' : 'webp'
     const numbered = Array.from(
-      { length: platform === 'line' ? 8 : 10 },
+      { length: count },
       (_, i) => String(i + 1).padStart(2, '0') + '.' + ext
     )
     const expected = [

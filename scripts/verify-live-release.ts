@@ -5,7 +5,11 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import Stripe from 'stripe'
+import { startStripeFixture } from './fixtures/local-stripe'
 import { verifyImageArchive } from './fixtures/local-exports'
+import { verifyImageBudget } from './fixtures/local-budget.mjs'
+import { seedLegacyOrder, verifyCheckoutBudget } from './fixtures/local-orders.mjs'
+import { verifyLinePickup } from './fixtures/local-line'
 import { localMagicLink } from './fixtures/local-auth'
 
 const base = process.env.LIVE_E2E_URL
@@ -15,6 +19,7 @@ if (base !== 'http://localhost:34681' ||
     process.env.STRIPE_WEBHOOK_SECRET !== 'whsec_local_fixture') {
   throw new Error('Run bash scripts/verify-local-release.sh with the local Supabase stack')
 }
+await verifyImageBudget()
 const admin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SECRET_KEY!,
@@ -40,6 +45,9 @@ const client = createServerClient(
 )
 let sessionId: string | undefined
 let generationId: string | undefined
+let reusedGeneration: string | undefined
+const deluxeGeneration = randomUUID()
+const stripe = await startStripeFixture()
 async function api(path: string, init?: RequestInit) {
   const response = await fetch(`${base}${path}`, {
     ...init,
@@ -70,6 +78,19 @@ async function json(path: string, body?: unknown) {
   if (!r.ok) throw new Error(`${path}: ${r.status} ${JSON.stringify(data)}`)
   return data
 }
+async function stripeEvent(type: string, object: object) {
+  const payload = JSON.stringify({
+    id: 'evt_local_' + randomUUID(), type, livemode: false, data: { object },
+  })
+  const signature = await Stripe.webhooks.generateTestHeaderStringAsync({
+    payload, secret: process.env.STRIPE_WEBHOOK_SECRET!,
+  })
+  const response = await api('/api/stripe/webhook', {
+    method: 'POST', body: payload, headers: { 'stripe-signature': signature },
+  })
+  if (!response.ok) throw new Error(type + ' webhook failed: ' + response.status)
+}
+
 try {
   const form = new FormData()
   form.set(
@@ -118,23 +139,30 @@ try {
     previews.generation.status === 'processing' &&
     Date.now() - started < 300000
   )
-  if (previews.previews.length !== 5)
-    throw new Error(`Expected five previews, got ${previews.previews.length}`)
+  if (previews.previews.length !== 1)
+    throw new Error(`Expected one preview, got ${previews.previews.length}`)
   console.log(
-    'Five previews passed in',
+    'Preview passed in',
     Math.round((Date.now() - started) / 1000),
     'seconds'
   )
-  const selected =
-    previews.previews.find(
-      (p: { fidelityLevel: string }) => p.fidelityLevel === 'chibi'
-    ) ?? previews.previews[0]
+  const selected = previews.previews[0]
+  const anonymousReuse = await api('/api/generate/previews', {
+    method: 'POST', body: JSON.stringify({ sourcePreviewId: selected.id, language: 'ja' }),
+  })
+  if (anonymousReuse.status !== 401) throw new Error('Anonymous portrait reuse allowed')
+  const { data: previewJob } = await admin.from('generation_jobs').select('id')
+    .eq('generation_id', generationId).is('preview_id', null).single().throwOnError()
+  const { data: spend } = await admin.from('image_spend').select('slot,paid,settled_at,reserved_usd')
+    .eq('job_id', previewJob.id).single().throwOnError()
+  if (spend.slot !== 'high' || spend.paid || !spend.settled_at || spend.reserved_usd !== 0.02)
+    throw new Error('Expected exactly one metered Runway preview')
   {
     const { data: destination } = await admin
       .rpc('ensure_account_session', { p_user: userId, p_limit: 10 })
       .throwOnError()
     const next =
-      '/create/styles?generationId=' + generationId + '&selected=' + selected.id
+      '/create/styles?generationId=' + generationId + '&selected=' + selected.id + '&product=animated&locale=ja'
     const result = await client.auth.signInWithOtp({
       email,
       options: {
@@ -159,6 +187,9 @@ try {
       throw new Error(
         'Returning account could not resume its anonymous preview'
       )
+    const library = await json('/api/characters')
+    if (!library.characters?.some((entry: { id: string }) => entry.id === selected.id))
+      throw new Error('The signed-in library lost the guest portrait')
     const history = await json('/api/session?images=1')
     const cover = history.data.history.find(
       (item: { generationId: string }) => item.generationId === generationId
@@ -179,35 +210,29 @@ try {
     body: JSON.stringify({ generationId, previewId: selected.id, selectedStyleIds: [selected.id] }),
   })
   if (deniedPack.ok) throw new Error('Unpaid generation was accepted')
-  const { data: order } = await admin.rpc('reserve_sticker_pack_order', {
+  const order = await seedLegacyOrder(userId, generationId, selected.id)
+  const { data: resumed } = await admin.rpc('reserve_sticker_pack_order', {
     p_generation: generationId, p_preview: selected.id, p_user: userId,
+    p_product: null, p_currency: null, p_amount: null,
   }).throwOnError()
+  if (resumed !== order) throw new Error('Could not recover a pending legacy order')
   const pending = await json(`/api/generations/${generationId}/results`)
   if (!pending.orders.some((o: { orderId: string; purchaseStatus: string }) =>
     o.orderId === order && o.purchaseStatus === 'unpaid')) {
     throw new Error('Unbound reservation was considered a payment')
   }
-  const checkout = 'cs_test_' + randomUUID()
-  await admin.rpc('bind_sticker_pack_checkout', {
-    p_order: order, p_checkout: checkout,
-  }).throwOnError()
+  const resumedCheckout = await json('/api/stripe/checkout', { generationId, previewId: selected.id, resume: true })
+  const checkout = stripe.checkout(resumedCheckout.url, 'legacy', 'usd', 999).id
+  const forged = await admin.rpc('fulfill_sticker_pack_order', {
+    p_order: order, p_checkout: checkout, p_product: 'deluxe', p_amount: 999, p_currency: 'usd',
+  })
+  if (forged.error?.message !== 'PRICE_MISMATCH') throw new Error('Legacy payment could unlock Deluxe')
   const checkoutHistory = await json('/api/session?images=1')
   if (!checkoutHistory.data.history.some((row: { generationId: string; stage: string }) =>
     row.generationId === generationId && row.stage === 'checkout')) throw new Error('Bound checkout missing from history')
-  const payload = JSON.stringify({
-    id: 'evt_local_' + randomUUID(), type: 'checkout.session.completed', livemode: false,
-    data: { object: { id: checkout, mode: 'payment', payment_status: 'paid',
-      currency: 'usd', amount_total: 999, metadata: { app: 'ai-stickies', order_id: order } } },
-  })
-  const signature = await Stripe.webhooks.generateTestHeaderStringAsync({
-    payload, secret: process.env.STRIPE_WEBHOOK_SECRET,
-  })
-  for (let i = 0; i < 2; i++) {
-    const response = await api('/api/stripe/webhook', {
-      method: 'POST', body: payload, headers: { 'stripe-signature': signature },
-    })
-    if (!response.ok) throw new Error('Paid order webhook failed: ' + response.status)
-  }
+  const legacyPayment = stripe.pay(checkout)
+  await stripeEvent('checkout.session.completed', legacyPayment)
+  await stripeEvent('checkout.session.completed', legacyPayment)
   const jobs = await admin.from('generation_jobs').select('id', { count: 'exact', head: true })
     .eq('generation_id', generationId).eq('preview_id', selected.id).throwOnError()
   if (jobs.count !== 1) throw new Error('Expected one generation job after webhook replay')
@@ -321,15 +346,64 @@ try {
     const info = await admin.storage.from('stickers').info(redrawn.storage_path)
     if (info.data?.metadata?.language !== 'ja') throw new Error('Redraw lost the Japanese caption language')
 
-    const otherPreview = previews.previews.find((p: { id: string }) => p.id !== selected.id)
-    const { data: secondOrder } = await admin.rpc('reserve_sticker_pack_order', {
-      p_generation: generationId, p_preview: otherPreview.id, p_user: userId,
-    }).throwOnError()
-    await admin.rpc('fulfill_sticker_pack_order', {
-      p_order: secondOrder, p_checkout: 'cs_test_' + randomUUID(),
-    }).throwOnError()
-    const claimed = await admin.rpc('claim_sticker_jobs', { p_generation: generationId }).throwOnError()
-    if (claimed.data.length !== 1) throw new Error('Expected a single unattended job')
+    const afterRedraw = await json('/api/session')
+    if (afterRedraw.data.maxGenerations !== 1 || afterRedraw.data.remainingGenerations !== 0 ||
+        afterRedraw.data.generationCount !== 1) throw new Error('Wrong free allowance after sign-in and redraw')
+    // A historical second signed-in session must see the same merged allowance.
+    const { data: sibling } = await admin.from('sessions')
+      .insert({ user_id: userId, max_generations: 10 }).select('id').single().throwOnError()
+    try {
+      const { data: usage } = await admin.from('session_usage').select('generation_count,max_generations,quota_resets_at')
+        .eq('id', sibling.id).single().throwOnError()
+      if (usage.max_generations !== 1 || usage.generation_count !== 1 || !usage.quota_resets_at)
+        throw new Error('Account preview quota was scoped to one browser')
+    } finally {
+      await admin.from('sessions').delete().eq('id', sibling.id).throwOnError()
+    }
+    const extra = await admin.rpc('start_sticker_repair', {
+      p_pack: pack.id, p_sticker: sticker.id, p_user: userId, p_instruction: 'Another redraw',
+    })
+    if (extra.error?.message !== 'REPAIR_USED') throw new Error('Legacy redraw limit was not enforced')
+    const fork = {
+      generationId: randomUUID(), sourcePreviewId: selected.id, language: 'ja',
+      personalContext: '[theme:family]', captions: ['おはよう'],
+    }
+    const unauthorized = await admin.rpc('reuse_sticker_preview', {
+      p_generation: fork.generationId, p_source: selected.id, p_user: randomUUID(),
+      p_language: 'ja', p_context: fork.personalContext, p_captions: fork.captions,
+    })
+    if (unauthorized.error?.message !== 'ACCESS_DENIED') throw new Error('Foreign portrait reuse allowed')
+    const reused = await json('/api/generate/previews', fork)
+    reusedGeneration = reused.generationId
+    const replayedFork = await json('/api/generate/previews', fork)
+    const { count } = await admin.from('generation_jobs').select('id', { count: 'exact', head: true })
+      .eq('generation_id', fork.generationId).throwOnError()
+    if (replayedFork.generationId !== reusedGeneration || count !== 0)
+      throw new Error('Reusing a portrait scheduled paid image work')
+    const { previews: [otherPreview] } = await json(`/api/generations/${reusedGeneration}`)
+    const terms = { p_product: 'animated', p_currency: 'jpy', p_amount: 900 }
+    const reservation = { p_generation: reusedGeneration, p_preview: otherPreview.id, p_user: userId }
+    const choice = { generationId: reusedGeneration, previewId: otherPreview.id }
+    await verifyCheckoutBudget(otherPreview.id)
+    const first = await json('/api/stripe/checkout', { ...choice, product: 'personal', locale: 'en' })
+    const original = stripe.checkout(first.url, 'personal', 'usd', 399)
+    const resume = await json('/api/stripe/checkout', { ...choice, resume: true })
+    if (resume.url !== first.url) throw new Error('Open Stripe session was replaced')
+    original.status = 'expired'
+    const replacement = await json('/api/stripe/checkout', { ...choice, product: 'animated', locale: 'ja' })
+    const second = stripe.checkout(replacement.url, 'animated', 'jpy', 900)
+    if (second.id === original.id || second.metadata.order_id !== original.metadata.order_id)
+      throw new Error('Expired checkout did not rotate on the same order')
+    const binding = { p_order: second.metadata.order_id, p_checkout: second.id }
+    // Simulate the interval between a committed payment and worker dispatch.
+    const animatedPayment = stripe.pay(second.id)
+    await admin.rpc('fulfill_sticker_pack_order', { ...binding, ...terms }).throwOnError()
+    const reprice = await admin.rpc('reserve_sticker_pack_order', {
+      ...reservation, p_expired_checkout: binding.p_checkout, p_product: 'deluxe', p_currency: 'usd', p_amount: 999,
+    })
+    if (reprice.error?.message !== 'ALREADY_PAID') throw new Error('Paid pack could be repriced')
+    const claimed = await admin.rpc('claim_sticker_jobs', { p_generation: reusedGeneration }).throwOnError()
+    if (claimed.data.length !== 1 || claimed.data[0].sticker_count !== 8 || claimed.data[0].redraws !== 2) throw new Error('Expected a single unattended job')
     await admin.from('generation_jobs').update({ lease_until: new Date(0).toISOString() })
       .eq('id', claimed.data[0].id).throwOnError()
     if ((await api('/api/cron/resume-generation')).status !== 401) {
@@ -343,6 +417,65 @@ try {
     if (!recovery.ok || recovered.data.status !== 'done') {
       throw new Error('Scheduled worker did not finish abandoned paid order')
     }
+    if (claimed.data[0].image_provider !== 'runway') throw new Error('Checkout provider was not pinned')
+    const animated = await admin.from('stickers').select('id').eq('pack_id', claimed.data[0].id).throwOnError()
+    if (animated.data.length !== 8) throw new Error('Incorrect Animated pack size')
+    await verifyImageArchive(await api(`/api/packs/${claimed.data[0].id}/export/line`), 'line')
+    const redraw = {
+      p_pack: claimed.data[0].id, p_sticker: animated.data[0].id, p_user: userId, p_instruction: 'Wave',
+    }
+    await admin.rpc('start_sticker_repair', redraw).throwOnError()
+    const { data: [unsubmitted] } = await admin.rpc('claim_sticker_jobs', { p_generation: reusedGeneration }).throwOnError()
+    await admin.rpc('finish_sticker_repair', {
+      p_job: unsubmitted.id, p_token: unsubmitted.lease_token, p_success: false,
+    }).throwOnError()
+    for (let i = 0; i < 2; i++) {
+      await admin.rpc('start_sticker_repair', redraw).throwOnError()
+      const { data: [job] } = await admin.rpc('claim_sticker_jobs', { p_generation: reusedGeneration }).throwOnError()
+      if (job.image_provider !== 'runway') throw new Error('Redraw lost its original provider')
+      // The second attempt crossed the provider boundary without returning a task ID.
+      if (i === 1) await admin.from('image_submissions').insert({ job_id: job.id, slot: 'repair', attempt: 1 }).throwOnError()
+      await admin.rpc('finish_sticker_repair', { p_job: job.id, p_token: job.lease_token, p_success: i === 0 }).throwOnError()
+    }
+    const third = await admin.rpc('start_sticker_repair', redraw)
+    if (third.error?.message !== 'REPAIR_USED') throw new Error('Animated redraw limit was not enforced')
+    await stripeEvent('charge.refunded', stripe.refund(second.id))
+    const refund = await admin.from('sticker_pack_orders').select('refunded_at').eq('id', binding.p_order).single().throwOnError()
+    if (!refund.data.refunded_at) throw new Error('Signed refund did not revoke the order')
+    await stripeEvent('checkout.session.completed', animatedPayment)
+    const replay = await admin.rpc('fulfill_sticker_pack_order', { ...binding, ...terms }).throwOnError()
+    const retry = await admin.rpc('retry_sticker_pack_order', reservation)
+    const revoked = await json(`/api/generations/${reusedGeneration}/results`)
+    if (replay.data !== null || retry.error?.message !== 'PAYMENT_REQUIRED' ||
+        revoked.orders[0]?.purchaseStatus !== 'refunded' || revoked.packs.length ||
+        (await api(`/api/packs/${claimed.data[0].id}/download`)).ok) {
+      throw new Error('Refunded order retained access or could be fulfilled again')
+    }
+    await json('/api/generate/previews', { ...fork, generationId: deluxeGeneration })
+    const { previews: [deluxePreview] } = await json(`/api/generations/${deluxeGeneration}`)
+    const sale = await json('/api/stripe/checkout', {
+      generationId: deluxeGeneration, previewId: deluxePreview.id, product: 'deluxe', locale: 'zh-TW',
+    })
+    const deluxe = stripe.checkout(sale.url, 'deluxe', 'twd', 24900)
+    const payment = stripe.pay(deluxe.id)
+    await stripeEvent('checkout.session.completed', payment)
+    const paid = await admin.from('sticker_pack_orders').select('paid_at').eq('id', deluxe.metadata.order_id).single().throwOnError()
+    if (!paid.data.paid_at) throw new Error('Signed completion did not fulfill Deluxe')
+    const end = Date.now() + 280000
+    let completed
+    do {
+      await new Promise(resolve => setTimeout(resolve, 2000))
+      completed = await json(`/api/generations/${deluxeGeneration}/results`)
+    } while (completed.status === 'processing' && Date.now() < end)
+    const deluxePack = completed.packs[0]
+    if (!deluxePack?.ready || deluxePack.stickers.length !== 24 || completed.orders[0]?.redraws !== 3)
+      throw new Error('Incomplete Deluxe pack')
+    await verifyImageArchive(await api(`/api/packs/${deluxePack.id}/export/line`), 'line', 24)
+    await stripeEvent('refund.updated', {
+      payment_intent: stripe.refund(deluxe.id).payment_intent, status: 'succeeded',
+    })
+    if ((await api(`/api/packs/${deluxePack.id}/export/line`)).ok)
+      throw new Error('Refunded Deluxe pack still exports')
     await admin
       .from('generation_reservations')
       .update({ created_at: new Date(Date.now() - 25 * 3600000).toISOString() })
@@ -351,7 +484,7 @@ try {
     const restored = await json('/api/session')
     if (
       restored.data.generationCount !== 0 ||
-      restored.data.remainingGenerations !== 10
+      restored.data.remainingGenerations !== 1 || restored.data.maxGenerations !== 1
     )
       throw new Error('Daily allowance did not reset')
 
@@ -416,6 +549,9 @@ try {
       .then((r) => {
         if (r.error) throw r.error
       })
+    const handoffs = await verifyLinePickup(api, base)
+    await admin.from('pending_uploads').update({ expires_at: new Date(0).toISOString() })
+      .in('storage_path', handoffs).throwOnError()
     const cleanup = await api('/api/cron/cleanup-sessions', {
       headers: { authorization: 'Bearer ' + process.env.CRON_SECRET },
     })
@@ -429,6 +565,12 @@ try {
       ).error
     )
       throw new Error('Cleanup left expired storage behind')
+    const { data: pending } = await admin.from('pending_uploads').select('storage_path')
+      .in('storage_path', handoffs).throwOnError()
+    if (pending.length) throw new Error('LINE transfer objects were not cleaned up')
+    for (const path of handoffs) {
+      if (!(await admin.storage.from('uploads').download(path)).error) throw new Error('LINE asset is still stored')
+    }
     if (!(await api('/api/session')).ok)
       throw new Error('Account unavailable after cleanup')
     await json('/api/auth/logout', {})
@@ -450,7 +592,7 @@ try {
     console.log('One-sticker redraw, signed webhook replay, sign-out and code sign-in passed')
   }
   console.log(
-    'PASS: 5 previews, 10 transparent stickers, ZIP download, private access, one paid order fulfilled once.',
+    'PASS: legacy, Animated and Deluxe packs, regional checkout, expiry, ZIP downloads and signed refunds.',
     {
       generationId,
       elapsedSeconds: Math.round((Date.now() - started) / 1000),
@@ -458,6 +600,7 @@ try {
     }
   )
 } finally {
+  stripe.close()
   await client.auth.signOut()
   if (sessionId) {
     const uploads = await admin
@@ -477,7 +620,7 @@ try {
     const packs = await admin
       .from('sticker_packs')
       .select('id,zip_storage_path,marketplace_zip_path')
-      .eq('generation_id', generationId)
+      .in('generation_id', reusedGeneration ? [generationId, reusedGeneration, deluxeGeneration] : [generationId])
     const paths = (previews.data ?? []).map((x) => x.preview_storage_path)
     for (const pack of packs.data ?? []) {
       const stickers = await admin
