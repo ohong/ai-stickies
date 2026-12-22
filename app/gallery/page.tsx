@@ -47,7 +47,7 @@ export default async function GalleryPage({ searchParams }: { searchParams: Prom
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {packs.map((pack, index) => (
                 <Link key={pack.id} href={`/packs/${pack.shareSlug}`} className="p-3 rounded-3xl border bg-card hover:border-primary">
-                  <span className="sr-only">{t(`Pack ${(page - 1) * PACKS_PER_PAGE + index + 1}`, `第 ${(page - 1) * PACKS_PER_PAGE + index + 1} 組`, `${(page - 1) * PACKS_PER_PAGE + index + 1}セット目`)}</span>
+                  <span className="sr-only">{t(`Pack ${(page - 1) * PACKS_PER_PAGE + index + 1}`, `第 ${(page - 1) * PACKS_PER_PAGE + index + 1} 組`, `${(page - 1) * PACKS_PER_PAGE + index + 1}セット目`, `ชุดที่ ${(page - 1) * PACKS_PER_PAGE + index + 1}`)}</span>
                   <div className="grid grid-cols-2 gap-1">
                     {pack.thumbnails.map((url, i) => (
                       <Image key={i} src={url} alt="" width={185} height={160} unoptimized

@@ -11,7 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 1,
     },
-    ...['en', 'zh-TW', 'ja'].map(language => ({
+    ...['en', 'zh-TW', 'ja', 'th'].map(language => ({
       url: `${BASE_URL}/${language}`,
       changeFrequency: 'weekly' as const,
       priority: 1,

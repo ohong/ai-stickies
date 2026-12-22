@@ -11,7 +11,9 @@ import { useLocale } from '@/app/components/locale-provider'
 import { useUpload } from '@/src/hooks/use-upload'
 import { useSession } from '@/src/hooks/use-session'
 import { useGeneration } from '@/src/hooks/use-generation'
-import { artDirections } from '@/src/constants/art-directions'
+import { PackReplies, type PackDetails } from '@/src/components/studio/pack-replies'
+import { isLocale } from '@/src/lib/locale'
+import { artDirections, featuredDirections } from '@/src/constants/art-directions'
 import { LANGUAGES, isValidLanguage } from '@/src/constants/languages'
 import { storageConfig } from '@/src/lib/config'
 import type { Translate } from '@/src/lib/locale'
@@ -21,7 +23,7 @@ function photoError(error: string, t: Translate) {
   if (/heic|heif/i.test(error)) return t('Save this photo as a JPG or take a screenshot, then try again.', '請將照片另存成 JPG 或截圖後再試一次。', 'JPGに変換するか、スクリーンショットを撮ってお試しください。')
   if (/file size|too large/i.test(error)) {
     const size = storageConfig.maxUploadSizeMb
-    return t(`Choose a photo up to ${size}MB.`, `請選擇 ${size} MB 以內的照片。`, `${size}MB以下の写真を選んでください。`)
+    return t(`Choose a photo up to ${size}MB.`, `請選擇 ${size} MB 以內的照片。`, `${size}MB以下の写真を選んでください。`, `เลือกรูปขนาดไม่เกิน ${size} MB`)
   }
   if (/jpg|file type|invalid image/i.test(error)) return t('Choose a readable JPG, PNG, or WebP image.', '請選擇可開啟的 JPG、PNG 或 WebP 圖片。', '開けるJPG、PNG、WebP画像を選んでください。')
   return t('We couldn’t upload your photo. Check your connection and try again.', '照片上傳失敗，請確認網路連線後再試一次。', 'アップロードできませんでした。通信状況を確認して、もう一度お試しください。')
@@ -43,7 +45,7 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
   const style = artDirections.find(item => item.id===medium)
   const details = [style?.instruction,styleDescription.trim()].filter(Boolean).join(' ')
   const styleTooLong = details.length>500
-  const [captions, setCaptions] = useState(['', '', ''])
+  const [replies, setReplies] = useState<PackDetails>()
   const [personalContext, setPersonalContext] = useState('')
   const [customLanguage, setLanguage] = useState<Language>()
   const language = customLanguage ?? locale
@@ -59,18 +61,15 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
 
   async function generate() {
     if (!uploadedImage || busy || !canGenerate || styleTooLong) return
+    const pack = session.checkoutAvailable && isLocale(language) ? replies : undefined
     const result = await generation.generatePreviews(uploadedImage.id, {
-      styleDescription: details, personalContext: personalContext.trim(),
-      captions: session.checkoutAvailable ? captions.map(c => c.trim()) : [], language,
+      styleDescription: details,
+      personalContext: [pack?.personalContext, personalContext.trim()].filter(Boolean).join(' '),
+      captions: pack?.captions, language,
     })
     if (result) router.push(`/create/styles?generationId=${result.generationId}`)
   }
 
-  const examples = [
-    t('Good morning!', '早安！', 'おはよう！'),
-    t('On my way!', '路上了！', '今向かってるよ！'),
-    t('Miss you', '想你了', '会いたいな'),
-  ]
 
   return (
     <main id="main-content" className="studio">
@@ -84,10 +83,10 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
           ? t('Ready to draw?', '用這張照片嗎？', 'この写真で作りますか？')
           : t('Pick a favorite photo', '選一張喜歡的照片', 'お気に入りの写真を選ぼう')}</h1>
         <p className="lead">{uploadedImage
-          ? t('We’ll make five free sticker previews with this photo.', '用這張照片免費試做 5 種畫風。', 'この写真で5種類のスタンプを無料でお試しできます。')
-          : t('Upload a photo for five free AI drawings. Pick one to turn into eight replies.',
-            '上傳照片免費試畫 5 種風格，再選一張做成 8 張日常貼圖。',
-            '写真をアップロードして、5種類のAIイラストを無料で作成。好きな1枚で8つの返事を作れます。')}</p>
+          ? t('Choose a look for your free portrait. You can add words and share it right away.', '選一種畫風免費試畫，再加上想說的話，就能傳給朋友。', '絵柄を選んで無料の似顔絵を作ろう。すぐに言葉を添えて送れます。', 'เลือกสไตล์วาดรูปฟรี แล้วใส่ข้อความส่งให้เพื่อนได้เลย')
+          : t('One photo becomes a free AI portrait and eight replies you can send in LINE.',
+            '用一張照片免費畫出專屬角色，做成 8 張日常回覆，傳到 LINE。',
+            '写真1枚から無料で似顔絵を作って、8つの返事をLINEで送ろう。', 'เปลี่ยนรูปเดียวให้เป็นภาพวาด AI ฟรี พร้อม 8 ข้อความไว้ส่งใน LINE')}</p>
 
         {style && !uploadedImage && <p className="mb-4 font-bold">{t('Art style','繪畫風格','イラストの画風')} · {t(...style.label)}</p>}
         {error ? (
@@ -98,7 +97,7 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
         ) : limited ? (
           <div className="notice" role="status">
             {t('You’ve used today’s free previews.', '今天的免費試做次數已用完。', '本日の無料お試し回数に達しました。')}{' '}
-            {resetsAt && t(`Try again after ${new Date(resetsAt).toLocaleString(locale)}.`, `請在 ${new Date(resetsAt).toLocaleString(locale)} 後再試。`, `${new Date(resetsAt).toLocaleString(locale)} 以降にお試しください。`)}
+            {resetsAt && t(`Try again after ${new Date(resetsAt).toLocaleString(locale)}.`, `請在 ${new Date(resetsAt).toLocaleString(locale)} 後再試。`, `${new Date(resetsAt).toLocaleString(locale)} 以降にお試しください。`, `ลองอีกครั้งหลัง ${new Date(resetsAt).toLocaleString(locale)}`)}
             <div className="mt-2 flex flex-wrap items-center justify-center gap-5">
               <button type="button" className="text-link" onClick={refresh}>{t('Check again', '再次查看', 'もう一度確認')}</button>
               <Link className="text-link" href="/history">{t('See my stickers', '查看我的貼圖', 'マイスタンプを見る')}</Link>
@@ -108,6 +107,13 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
           <>
             <ImagePreview key={uploadedImage.id} url={uploadedImage.url} filename={uploadedImage.filename}
               onChange={() => { clearUpload(); generation.clearError() }} />
+            <div className="look-samples" role="group" aria-label={t('Featured art styles', '精選畫風', 'おすすめの絵柄', 'สไตล์แนะนำ')}>
+              {featuredDirections.map(item => <button type="button" key={item.id}
+                aria-pressed={medium === item.id} onClick={() => setMedium(item.id)}>
+                <Image unoptimized src={'/art/looks/' + item.id + '.png'} width={92} height={92} alt="" />
+                {t(...item.label)}
+              </button>)}
+            </div>
             <label className="art-direction">
               <span>{t('Art style','繪畫風格','イラストの画風')}</span>
               <select value={medium} onChange={e => setMedium(e.target.value)}>
@@ -128,28 +134,23 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
                     placeholder={t('Soft pinks and colored pencil', '淡粉色、色鉛筆手繪風', '淡いピンクの色えんぴつ画')} />
                 </label>
                 <label>{t('Something about you', '你的特色或喜好', 'あなたの特徴や好きなもの')}
-                  <input value={personalContext} maxLength={500} onChange={e => setPersonalContext(e.target.value)}
+                  <input value={personalContext} maxLength={475} onChange={e => setPersonalContext(e.target.value)}
                     placeholder={t('I love gardening', '我喜歡種花', 'ガーデニングが大好き')} />
                 </label>
                 {session.checkoutAvailable ? <>
-                  <fieldset>
-                    <legend>{t('Your favorite phrases for a 10-sticker pack', '10 張貼圖組想用的口頭禪', '10枚セットに入れたい言葉')}</legend>
-                    {captions.map((value, index) => (
-                      <input key={index} aria-label={t(`Sticker caption ${index+1}`, `貼圖文字 ${index+1}`, `スタンプの言葉 ${index+1}`)}
-                        value={value} maxLength={40} placeholder={examples[index]}
-                        onChange={e => setCaptions(captions.map((old, j) => index === j ? e.target.value : old))} />
-                    ))}
-                  </fieldset>
                   <label>{t('Sticker text language', '貼圖文字語言', 'スタンプの文字の言語')}
                     <select value={language} onChange={e => { if (isValidLanguage(e.target.value)) setLanguage(e.target.value) }}>
                       {Object.values(LANGUAGES).map(lang => <option value={lang.code} key={lang.code} lang={lang.code}>{lang.nativeLabel}</option>)}
                     </select>
                   </label>
+                  {isLocale(language) && <PackReplies language={language} onChange={setReplies} />}
                 </> : <p className="font-medium">{t('You can add a message after you choose a sticker.', '選好貼圖後，就可以加上文字。', 'スタンプを選んだあとで、ひと言入れられます。')}</p>}
               </div>
             </details>
             {generation.error && <p role="alert" className="notice">
-              {t('We couldn’t start your previews. Try again or choose another photo.', '無法開始製作，請再試一次或換一張照片。', '作成を開始できませんでした。もう一度試すか、写真を変更してください。')}
+              {generation.error === 'DAILY_BUDGET'
+                ? t('All free portraits have been claimed today. Try again at midnight UTC or use the free cutout editor.', '今天的免費試畫額度已滿。台灣時間早上 8 點會開放新額度，也可以先用免費去背。', '本日の無料枠がいっぱいです。日本時間の午前9時に再開します。切り抜きは今すぐ使えます。', 'วันนี้มีผู้ใช้สิทธิ์วาดภาพฟรีครบแล้ว ลองอีกครั้งตอน 7 โมงเช้าตามเวลาไทย หรือใช้เครื่องมือตัดภาพฟรี')
+                : t('We couldn’t start your portrait. Try again or choose another photo.', '無法開始製作，請再試一次或換一張照片。', '作成を開始できませんでした。もう一度試すか、写真を変更してください。', 'เริ่มวาดภาพไม่ได้ ลองอีกครั้งหรือเลือกรูปอื่น')}
             </p>}
             <button className="action action-large" onClick={generate} disabled={isLoading || styleTooLong}>
               <Icon name="sparkle" /> {t('Preview my stickers', '免費試做貼圖', '無料で作ってみる')}
@@ -164,7 +165,7 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
             </p>
           </>
         )}
-        {!isUploading && (!uploadedImage || limited || error) && (
+        {!isUploading && (!uploadedImage || limited || error || generation.error) && (
           <Link className="instant-link" href="/create/instant">
             <Icon name="camera" size={25}/>
             <span>{t('Use a photo cutout','直接用照片去背','写真を切り抜いて作る')}
@@ -173,6 +174,9 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
             <Icon name="right" size={20}/>
           </Link>
         )}
+        {!isUploading && !uploadedImage && <div className="mt-5">
+          <Link className="text-link" href="/characters">{t('Reuse a saved character', '使用已儲存的角色', '保存したキャラクターを使う', 'ใช้ตัวละครที่บันทึกไว้')}</Link>
+        </div>}
         {!isUploading && !uploadedImage && (
           <Link className="sample-link" href="/create/styles?example=garden">
             <Image unoptimized src="/art/portrait.webp" width={50} height={50} alt="" />

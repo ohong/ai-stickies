@@ -38,7 +38,7 @@ const REQUIRED_BUCKETS = [
 
 async function main() {
   console.log('Verifying AI Stickies Setup...\n')
-  if (process.argv.includes('--payments')) REQUIRED_ENV_VARS.push('STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_STICKER_PACK_PRICE_ID')
+  if (process.argv.includes('--payments')) REQUIRED_ENV_VARS.push('STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET')
   let failureCount = 0
 
   const fail = (message: string) => {

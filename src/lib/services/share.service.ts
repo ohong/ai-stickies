@@ -107,7 +107,7 @@ export async function getPackBySlug(
 
   const { data: pack, error } = await supabase
     .from('sticker_packs')
-    .select('id,style_name,view_count,stickers(id,emotion,sequence_number)')
+    .select('id,style_name,view_count,sticker_count,stickers(id,emotion,sequence_number)')
     .eq('ready', true)
     .eq('share_slug', slug)
     .eq('is_public', true)
@@ -115,8 +115,10 @@ export async function getPackBySlug(
 
   if (error) throw error
   if (!pack) return null
-  const stickers = pack.stickers
-    .sort((a, b) => a.sequence_number - b.sequence_number)
+  const rows = pack.stickers.sort((a, b) => a.sequence_number - b.sequence_number)
+  if (rows.length !== pack.sticker_count || rows.some((row, i) => row.sequence_number !== i + 1))
+    return null
+  const stickers = rows
     .map(sticker => ({
       id: sticker.id,
       emotion: sticker.emotion,

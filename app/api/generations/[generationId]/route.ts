@@ -2,24 +2,26 @@ import { after, NextRequest, NextResponse } from 'next/server'
 import { getSessionIdFromCookie } from '@/src/lib/services/session.service'
 import { getGenerationWithPreviews } from '@/src/lib/services/generation.service'
 import { getUser } from '@/src/lib/services/auth.service'
-import { isStripeCheckoutConfigured } from '@/src/lib/config'
+import { emailSignInMode, isStripeCheckoutConfigured } from '@/src/lib/config'
 
 import { runStickerJobs } from '@/src/lib/services/generation-jobs.service'
 import { getPackOrders } from '@/src/lib/services/pack-orders.service'
+import { portraitContext } from '@/src/lib/services/prompt.service'
+import type { ReplyOptions } from '@/src/lib/studio/themes'
 import type { PackOrderStatus } from '@/src/types/pack-order'
 
 export const maxDuration = 300
 interface GenerationSuccessResponse {
-  generation: {
+  generation: ReplyOptions & {
     id: string
     status: string
     packStarted: boolean
-    language: string
     createdAt: string
   }
   completedStyleIds?: string[]
   orders?: PackOrderStatus[]
   checkoutAvailable: boolean
+  canReuse: boolean
   previews: Array<{
     id: string
     styleName: string
@@ -81,13 +83,16 @@ export async function GET(
         status: result.generation.status,
         packStarted: !!result.generation.pack_generation_started_at,
         language: result.generation.language,
+        replyPack: portraitContext(result.generation.personal_context ?? undefined).theme,
+        captions: result.generation.captions?.slice(0, 8),
         createdAt: result.generation.created_at,
       },
       completedStyleIds: result.generation.sticker_packs?.filter((p: {ready:boolean}) => p.ready).map((p: {style_preview_id:string}) => p.style_preview_id),
       orders,
       checkoutAvailable: isStripeCheckoutConfigured(),
+      canReuse: Boolean(ownsViaAuth) || emailSignInMode() !== 'off',
       previews: result.previews,
-    })
+    }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('Get generation error:', error)
     return NextResponse.json(

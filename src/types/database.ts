@@ -29,6 +29,7 @@ export interface Generation {
   session_id: string
   user_id: string | null
   upload_id: string | null
+  source_preview_id?: string | null
   captions?: string[]
   style_description: string | null
   personal_context: string | null
@@ -62,6 +63,7 @@ export interface StylePreview {
 }
 
 export interface StickerPack {
+  sticker_count?: number
   id: string
   generation_id: string
   style_preview_id: string | null

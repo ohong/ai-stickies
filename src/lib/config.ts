@@ -71,7 +71,7 @@ export const aiConfig = {
 
 // Session configuration
 export const sessionConfig = {
-  maxGenerations: optionalEnvNumber('SESSION_MAX_GENERATIONS', 10),
+  maxGenerations: 1,
   sessionTtlDays: optionalEnvNumber('SESSION_TTL_DAYS', 1), // US-3.1: 24hr expiry
 }
 
@@ -108,11 +108,16 @@ export function hasStripeReadKey(): boolean {
   return mode === (VERCEL_ENV === 'production' ? 'live' : 'test')
 }
 
+export function hasImageCredentials(provider = process.env.IMAGE_PROVIDER ?? 'runway'): boolean {
+  if (provider === 'nano-banana-3') return !!process.env.FAL_API_KEY?.trim()
+  return provider === 'runway' && !!process.env.RUNWAY_API_KEY?.trim() &&
+    !!process.env.RUNWAY_IMAGE_ROUTER_ID?.trim() && !!process.env.RUNWAY_IMAGE_ROUTER_SLUG?.trim()
+}
+
 export function isStripeCheckoutConfigured(): boolean {
-  const { STRIPE_WEBHOOK_SECRET = '', STRIPE_STICKER_PACK_PRICE_ID = '' } = process.env
-  return emailSignInMode() !== 'off' && hasStripeReadKey() &&
-    /^whsec_[a-zA-Z0-9_]+$/.test(STRIPE_WEBHOOK_SECRET) &&
-    /^price_[a-zA-Z0-9]+$/.test(STRIPE_STICKER_PACK_PRICE_ID)
+  const { STRIPE_WEBHOOK_SECRET = '' } = process.env
+  return emailSignInMode() !== 'off' && hasStripeReadKey() && hasImageCredentials() &&
+    /^whsec_[a-zA-Z0-9_]+$/.test(STRIPE_WEBHOOK_SECRET)
 }
 
 // Feature flags

@@ -119,7 +119,7 @@ Sticker Pack Contents:
 - main.png (240x240 pack icon)
 - tab.png (96x74 tab icon)
 
-Save the numbered PNG files to send individual stickers. To submit a set to LINE Creators Market, choose eight stickers in AI Stickies using LINE Marketplace and download that ZIP.
+Save the numbered PNG files to send individual stickers. To submit a set to LINE Creators Market, choose a supported set of 8, 16 or 24 stickers in AI Stickies using LINE Marketplace and download that ZIP.
 
 Specifications:
 - Sticker format: PNG with transparency

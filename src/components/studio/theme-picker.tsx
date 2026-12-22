@@ -272,7 +272,7 @@ function ThemeBrowser({ subject, design, change, close }: PickerProps & { close:
                   className="favorite"
                   type="button"
                   aria-pressed={active}
-                  aria-label={t('Favorite ' + name, '收藏「' + name + '」', name + 'をお気に入りに追加')}
+                  aria-label={t('Favorite ' + name, '收藏「' + name + '」', name + 'をお気に入りに追加', `รายการโปรด ${name}`)}
                   onClick={() => favorite(theme.id)}
                 >
                   <Icon name="heart" size={18} />
