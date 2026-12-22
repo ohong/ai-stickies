@@ -60,6 +60,7 @@ const client = createServerClient(
 let sessionId: string | undefined
 let generationId: string | undefined
 let reusedGeneration: string | undefined
+const personalGeneration = randomUUID()
 const deluxeGeneration = randomUUID()
 const stripe = await startStripeFixture()
 async function api(path: string, init?: RequestInit) {
@@ -103,6 +104,24 @@ async function stripeEvent(type: string, object: object) {
     method: 'POST', body: payload, headers: { 'stripe-signature': signature },
   })
   if (!response.ok) throw new Error(type + ' webhook failed: ' + response.status)
+}
+
+async function waitForPurchase(id: string, product: 'personal' | 'deluxe', count: number, redraws: number) {
+  const end = Date.now() + 280000
+  let completed
+  do {
+    completed = await json(`/api/generations/${id}/results`)
+    if (completed.status !== 'processing') break
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  } while (Date.now() < end)
+  const [pack] = completed.packs
+  const [order] = completed.orders
+  if (completed.packs.length !== 1 || !pack.ready || pack.product !== product || pack.stickers.length !== count ||
+      pack.redrawsRemaining !== redraws || order?.purchaseStatus !== 'paid' || order.redraws !== redraws) {
+    throw new Error('Incomplete ' + product + ' pack')
+  }
+  await verifyImageArchive(await api(`/api/packs/${pack.id}/export/line`), 'line', count)
+  return pack
 }
 
 try {
@@ -474,21 +493,29 @@ try {
     await stripeEvent('checkout.session.completed', payment)
     const paid = await admin.from('sticker_pack_orders').select('paid_at').eq('id', deluxe.metadata.order_id).single().throwOnError()
     if (!paid.data.paid_at) throw new Error('Signed completion did not fulfill Deluxe')
-    const end = Date.now() + 280000
-    let completed
-    do {
-      await new Promise(resolve => setTimeout(resolve, 2000))
-      completed = await json(`/api/generations/${deluxeGeneration}/results`)
-    } while (completed.status === 'processing' && Date.now() < end)
-    const deluxePack = completed.packs[0]
-    if (!deluxePack?.ready || deluxePack.stickers.length !== 24 || completed.orders[0]?.redraws !== 3)
-      throw new Error('Incomplete Deluxe pack')
-    await verifyImageArchive(await api(`/api/packs/${deluxePack.id}/export/line`), 'line', 24)
+    const deluxePack = await waitForPurchase(deluxeGeneration, 'deluxe', 24, 3)
     await stripeEvent('refund.updated', {
       payment_intent: stripe.refund(deluxe.id).payment_intent, status: 'succeeded',
     })
     if ((await api(`/api/packs/${deluxePack.id}/export/line`)).ok)
       throw new Error('Refunded Deluxe pack still exports')
+    // Return to the app before the webhook arrives, then send the delivered art through LINE pickup.
+    await json('/api/generate/previews', {
+      ...fork, generationId: personalGeneration, language: 'th', captions: ['สวัสดี', 'ขอบคุณ'],
+    })
+    const { previews: [personalPreview] } = await json(`/api/generations/${personalGeneration}`)
+    const personalSale = await json('/api/stripe/checkout', {
+      generationId: personalGeneration, previewId: personalPreview.id, product: 'personal', locale: 'th',
+    })
+    const personal = stripe.checkout(personalSale.url, 'personal', 'usd', 399)
+    const receipt = stripe.pay(personal.id)
+    const personalPack = await waitForPurchase(personalGeneration, 'personal', 8, 1)
+    await stripeEvent('checkout.session.completed', receipt)
+    const confirmed = await json(`/api/generations/${personalGeneration}/results`)
+    if (confirmed.packs.length !== 1 || confirmed.packs[0].id !== personalPack.id ||
+        personalPack.stickers[0].textContent !== 'สวัสดี') throw new Error('Personal pack changed after confirmation')
+    const handoffs = await verifyLinePickup(api, base, personalPack.stickers)
+    console.log('Personal pack recovered before webhook and eight LINE images matched on light and dark backgrounds')
     await admin
       .from('generation_reservations')
       .update({ created_at: new Date(Date.now() - 25 * 3600000).toISOString() })
@@ -558,7 +585,6 @@ try {
       .then((r) => {
         if (r.error) throw r.error
       })
-    const handoffs = await verifyLinePickup(api, base)
     await admin.from('pending_uploads').update({ expires_at: new Date(0).toISOString() })
       .in('storage_path', handoffs).throwOnError()
     const cleanup = await api('/api/cron/cleanup-sessions', {
@@ -601,7 +627,7 @@ try {
     console.log('One-sticker redraw, signed webhook replay, sign-out and code sign-in passed')
   }
   console.log(
-    'PASS: legacy, Animated and Deluxe packs, regional checkout, expiry, ZIP downloads and signed refunds.',
+    'PASS: legacy, Personal, Animated and Deluxe packs, regional checkout, expiry, ZIP downloads and signed refunds.',
     {
       generationId,
       elapsedSeconds: Math.round((Date.now() - started) / 1000),
@@ -629,7 +655,7 @@ try {
     const packs = await admin
       .from('sticker_packs')
       .select('id,zip_storage_path,marketplace_zip_path')
-      .in('generation_id', reusedGeneration ? [generationId, reusedGeneration, deluxeGeneration] : [generationId])
+      .in('generation_id', reusedGeneration ? [generationId, reusedGeneration, deluxeGeneration, personalGeneration] : [generationId])
     const paths = (previews.data ?? []).map((x) => x.preview_storage_path)
     for (const pack of packs.data ?? []) {
       const stickers = await admin
