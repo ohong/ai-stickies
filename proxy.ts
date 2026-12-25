@@ -6,12 +6,10 @@ export async function proxy(request: NextRequest) {
   const language = request.nextUrl.pathname.slice(1)
   if (!isLocale(language)) return updateSession(request)
 
+  // LocaleProvider saves the language in the browser. A Set-Cookie here would also run for
+  // prefetches, whose headers Next hides from the proxy, and undo a newer choice.
   request.cookies.set(localeCookie, language)
-  const response = await updateSession(request)
-  if (!request.headers.has('next-router-prefetch') && request.headers.get('purpose') !== 'prefetch') {
-    response.cookies.set(localeCookie, language, { path: '/', sameSite: 'lax', maxAge: 31_536_000 })
-  }
-  return response
+  return updateSession(request)
 }
 
 export const config = {

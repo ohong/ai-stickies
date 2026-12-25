@@ -30,12 +30,12 @@ export function LocaleProvider({ initial, children }: { initial: Locale; childre
 
   function switchLanguage(language: Locale) {
     saveLanguage(language)
-    setSaved(language)
     if (isLocale(segment) || path === '/') {
       const url = new URL(window.location.href)
       url.pathname = '/' + language
       router.replace(url.pathname + url.search + url.hash, { scroll: false })
     } else {
+      setSaved(language)
       router.refresh()
     }
   }
