@@ -100,7 +100,7 @@ You can also run the production checks together:
 bun run verify:production
 ```
 
-Before merging a pull request, run the full check on the Mac mini and wait for the Vercel preview build to pass. The repository does not use GitHub Actions. On a new machine, first run `bunx playwright install chromium webkit`.
+Before merging a pull request, run the full check on the Mac mini and wait for the Vercel preview build to pass. The repository does not use GitHub Actions. On a new machine, first run `bunx --bun playwright install chromium webkit`. Without `--bun`, this Playwright version hangs while unpacking browsers on Node 26.
 
 ```bash
 bun run ci
