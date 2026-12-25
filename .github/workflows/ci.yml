@@ -6,6 +6,10 @@ on:
       - main
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: placeholder
@@ -27,20 +31,24 @@ jobs:
       - name: Typecheck
         run: bunx tsc --noEmit
 
+      - name: Lint
+        run: bun run lint
+
       - name: Test
         run: bun run test
 
       - name: Build
+        env:
+          NEXT_PUBLIC_EMAIL_SIGN_IN: link
         run: bun run build
 
       - name: Install Playwright browsers
         run: bunx playwright install --with-deps chromium webkit
 
       - name: E2E
+        env:
+          NEXT_PUBLIC_EMAIL_SIGN_IN: link
         run: bun run test:e2e
-
-      - name: Lint
-        run: bun run lint
 
   database-and-runtime:
     runs-on: ubuntu-24.04
