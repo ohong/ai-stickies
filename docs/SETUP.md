@@ -100,10 +100,10 @@ You can also run the production checks together:
 bun run verify:production
 ```
 
-For a full local release gate, run:
+Before merging a pull request, run the full check on the Mac mini and wait for the Vercel preview build to pass. The repository does not use GitHub Actions. On a new machine, first run `bunx playwright install chromium webkit`.
 
 ```bash
-bun run verify:local
+bun run ci
 ```
 
 ### Configure the $9.99 pack purchase
@@ -225,7 +225,7 @@ At Runway's published rate of $0.01 per credit, one image costs $0.02, five prev
 
 `bun scripts/test-providers.ts` checks the router without billing. Add `--live` to generate and inspect one image for at most $0.04 including a confirmed-failure retry. Reference uploads are normalized below Runway's data-URI limit. Edge-connected white backgrounds are removed before PNG resizing.
 
-For release, run `bun run verify:local`, set the selected provider’s variables in Vercel production, then run `vercel deploy --prod`. Verify upload, previews, authenticated pack generation, and ZIP download on the production alias. Roll back with `vercel rollback <previous-deployment-url>`; old provider credentials are not deleted automatically.
+For release, run `bun run ci`, set the selected provider’s variables in Vercel production, then run `vercel deploy --prod`. Verify upload, previews, authenticated pack generation, and ZIP download on the production alias. Roll back with `vercel rollback <previous-deployment-url>`; old provider credentials are not deleted automatically.
 
 Official references: [Runway pricing](https://docs.dev.runwayml.com/guides/pricing/), [router configuration](https://docs.dev.runwayml.com/model-routers/configuration/), [routed generation](https://docs.dev.runwayml.com/model-routers/generating/).
 
