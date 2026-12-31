@@ -3,8 +3,8 @@
 Turn a photo into eight editable stickers for LINE. Try a [sample pack](https://aistickies.com/create/styles?example=garden&set=1) or [cut out a photo](https://aistickies.com/create/instant) on your device. Switch between English, Traditional Chinese and Japanese. Choose everyday replies or messages for family, friends, work or a partner.
 
 - Use any of 100 themes for free. Upload a photo for five AI previews if you want a drawing. When checkout is available, a one-time $9.99 purchase includes ten different reactions in one drawing style.
-- Share transparent PNGs or use the [LINE Creators Market ZIP](docs/LINE_SPECS.md) for sets of 8, 16, 24, 32 or 40. Publishing requires LINE review. The optional [LINE Official Account connection](docs/SETUP.md#optional-line-official-account) can return individual images in a private chat.
-- Keep an album in your browser, save printable sheets, and export wallpapers or images for photo widgets. Download copies before clearing browser data.
+- Share transparent images in LINE or prepare a set for [LINE Creators Market](docs/LINE_SPECS.md). [Set up LIFF](docs/LINE_INTEGRATION.md) to open individual images or a set of eight in the LINE browser. LINE controls review and installation in its sticker keyboard.
+- Keep an album in your browser, make a gift file, save printable sheets, and export wallpapers. Download copies before clearing browser data.
 
 ## Tech Stack
 

@@ -7,13 +7,19 @@ export async function FAQ({ checkoutAvailable }: { checkoutAvailable: boolean })
   const { t } = await getLocale()
   const questions = [
     [t('How do I send a sticker in LINE?', '要怎麼在 LINE 傳貼圖？', 'LINEでどうやって送りますか？'),
-      t('Pick a sticker and tap Share. Choose LINE, then a friend. If LINE isn’t listed, save the image and attach it from your photos in the chat. Stickers are sent as images and don’t appear in the LINE sticker keyboard.',
-        '選好貼圖後，點「分享」，再選 LINE 和好友。找不到 LINE 時，先儲存圖片，再到 LINE 聊天室從相簿傳送。貼圖是以圖片傳送，不會加入 LINE 的貼圖鍵盤。',
-        'スタンプを選んで「共有」をタップし、LINEと送り先を選びます。LINEが表示されないときは、画像を保存してトークの写真から送ってください。画像として届き、LINEのスタンプ一覧には追加されません。')],
+      <span key="line">{t('Keep your favorites in My album. Open My LINE images to send one to a chat. On a phone, you can also use Share and pick LINE. It arrives as an image.',
+        '先將喜歡的貼圖放進「我的相簿」，再到「我的 LINE 圖片」傳給朋友。也可以在手機點分享並選擇 LINE。對方會收到一張圖片。',
+        'お気に入りをアルバムに保存し、LINE用画像のページからトークに送れます。スマホの共有メニューからLINEを選んでも、画像として届きます。',
+        'เก็บรูปโปรดในอัลบั้ม แล้วเปิดหน้ารูปสำหรับ LINE เพื่อส่งเข้าแชท หรือแตะแชร์แล้วเลือก LINE บนมือถือ ผู้รับจะได้รับเป็นรูปภาพ')}{' '}
+        <Link className="underline" href="/line">{t('My LINE images','我的 LINE 圖片','LINE用画像','รูปสำหรับ LINE')}</Link>
+      </span>],
     [t('How do I get a LINE sticker set?', '怎麼製作 LINE 正式貼圖組？', 'LINEのスタンプセットにするには？'),
-      t('Choose Make 8 replies, edit any of the eight and download the LINE ZIP. It includes transparent PNGs, a cover and a chat icon. Upload it to LINE Creators Market for review. LINE decides which sets it approves.',
-        '點「一鍵做 8 張」，編輯後下載 LINE ZIP，裡面有透明 PNG、封面圖和聊天室標籤圖。請到 LINE Creators Market 上傳，通過 LINE 審核後才能上架。',
-        '「8枚まとめて作る」で編集し、LINE用ZIPを保存します。透過PNG、メイン画像、トークルームタブ画像が入っています。LINE Creators Marketにアップロードして審査を申請してください。')],
+      <span key="publish">{t('To use the sticker keyboard, submit a set for LINE review. Use LINE Sticker Maker on your phone or upload our ZIP to LINE Creators Market. Approval is up to LINE. Downloads may cost extra.',
+        '要加入貼圖鍵盤，請在手機用 LINE 拍貼送審，或把 ZIP 上傳到 LINE Creators Market。由 LINE 決定是否通過，下載可能另外收費。',
+        'スタンプ一覧に追加するには、スマホのLINEスタンプメーカーか、LINE Creators MarketへのZIPアップロードで審査を申請します。審査はLINEが行い、ダウンロードは有料の場合があります。',
+        'ถ้าต้องการเพิ่มในแถบสติกเกอร์ ให้ส่งชุดผ่าน LINE Sticker Maker บนมือถือ หรืออัปโหลด ZIP ที่ LINE Creators Market การอนุมัติขึ้นอยู่กับ LINE การดาวน์โหลดอาจมีค่าใช้จ่าย')}{' '}
+        <Link className="underline" href="/publish">{t('See the steps', '查看教學', '手順を見る', 'ดูขั้นตอน')}</Link>
+      </span>],
     [t('Can I keep my photo on my phone?','照片可以留在手機裡嗎？','写真をアップロードせずに作れますか？'),
       <span key="local">{t('Use the photo cutout editor. The photo stays on your device. Keep designs in your browser album to print them or make wallpaper. Download a copy before clearing site data.',
         '用照片去背功能，照片就會留在裝置裡。收藏到瀏覽器相簿後，還能印成貼紙或做桌布。清除網站資料前，記得先下載備份。',

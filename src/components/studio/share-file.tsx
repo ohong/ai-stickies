@@ -6,6 +6,8 @@ import { useLocale } from '@/app/components/locale-provider'
 import { Icon } from '@/app/components/brand'
 import { collect, type Keepsake } from '@/src/lib/studio/collection'
 import { LineTransfer } from './line-transfer'
+import { liffUrl } from '@/src/lib/line-liff'
+import { LinePicker } from './line-picker'
 import { download } from '@/src/lib/studio/canvas'
 
 export function useFileUrl(file?: Blob) {
@@ -137,6 +139,7 @@ export function ShareFile({
   }
   return (
     <div className="sticker-share">
+      {lineImage && <LinePicker file={lineImage} disabled={disabled || sharing} />}
       <div className="send-actions">
         {native && (
           <button type="button" className="action share-action" disabled={disabled || sharing} onClick={share}>
@@ -174,7 +177,7 @@ export function ShareFile({
           )}
         </p>
       )}
-      {file && (
+      {file && (!lineImage || !liffUrl || result) && (
         <p className="send-hint" aria-live="polite">
           {result === 'copied'
             ? t(

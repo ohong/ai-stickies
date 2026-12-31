@@ -24,12 +24,12 @@ export function preferredLocale(saved?: string, accepted = ''): Locale {
   return 'en'
 }
 
-export function translator(locale: Locale) {
+export function translator(locale: Locale): Translate {
   return (en: string, zhTW: string, ja: string) =>
     locale === 'zh-TW' ? zhTW : locale === 'ja' ? ja : en
 }
 
-export type Translate = ReturnType<typeof translator>
+export type Translate = (en: string, zhTW: string, ja: string, th?: string) => string
 
 export function styleLabel(t: Translate, style: FidelityLevel | string) {
   switch (style.toLowerCase()) {

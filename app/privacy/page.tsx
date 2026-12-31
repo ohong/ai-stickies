@@ -20,10 +20,15 @@ export default async function Privacy() {
           '写真の切り抜きは端末内で処理します。アルバムのスタンプ、切り抜き、文字、フォルダはログアウト後もこのブラウザに残り、同じブラウザの利用者も見ることができます。マイアルバムから作品を削除するか、サイトデータを消去してアルバムとお気に入りのテーマを削除できます。'
         )}</p>
         <p>{t(
-          'If you choose to receive an image through our LINE Official Account, we store a private copy and a preview for transfer. The code works once for 15 minutes. LINE can fetch the image for 20 minutes after pickup. We schedule both files for deletion in our regular cleanup. LINE manages copies in chat.',
-          '如果選擇透過 LINE 官方帳號收圖，我們會暫存非公開的貼圖和預覽圖。代碼限用一次，15 分鐘內有效。領取後，LINE 可在 20 分鐘內讀取圖片。兩個檔案會排入例行清理，聊天室中的圖片由 LINE 管理。',
-          'LINE公式アカウントでの受け取りを選んだ場合、画像とプレビューを非公開で一時保存します。コードは15分間に1回だけ使えます。受け取り後20分間はLINEから画像にアクセスできます。両ファイルは定期処理で削除されます。トーク内の画像はLINEが管理します。'
+          'Preparing an image for LINE uploads a temporary copy of the finished image and a preview. Anyone with a pickup link can use it once within 15 minutes. A link to one image works for 20 minutes. A sheet of eight expires in five minutes. Our scheduled cleanup removes the temporary files. LINE manages any copies in chat.',
+          '準備傳送到 LINE 時，我們會暫存完成的圖片和預覽。取得領取連結的人可在 15 分鐘內使用一次，單張圖片連結有效 20 分鐘，八張一組的圖片連結有效 5 分鐘。暫存檔將定期刪除。聊天室裡的副本由 LINE 管理。',
+          'LINE送信用に完成画像とプレビューを一時保存します。受け取りリンクを知っている人は15分以内に1回使えます。1枚の画像リンクは20分、8枚セットのリンクは5分間有効で、一時ファイルは定期処理で削除します。トーク内の画像はLINEが管理します。',
+          'เมื่อเตรียมส่งไป LINE เราจะอัปโหลดภาพที่เสร็จแล้วและภาพตัวอย่างชั่วคราว ผู้ที่มีลิงก์รับภาพใช้ได้ครั้งเดียวภายใน 15 นาที ลิงก์รูปเดียวมีอายุ 20 นาที ส่วนลิงก์ชุด 8 รูปมีอายุ 5 นาที เราลบไฟล์ชั่วคราวตามรอบ ส่วนภาพในแชทดูแลโดย LINE'
         )}</p>
+        <p>{t('A gift file includes the stickers and your note. Anyone with the original file can open and copy it. You cannot revoke a sent copy.',
+          '禮物檔包含貼圖和留言。任何拿到原始檔案的人都能開啟和複製。送出後無法撤回副本。',
+          'ギフトファイルには画像とメッセージが含まれます。元のファイルを持っている人は誰でも開いてコピーできます。送信後のコピーは取り消せません。',
+          'ไฟล์ของขวัญมีสติกเกอร์และข้อความของคุณ ผู้ที่มีไฟล์ต้นฉบับสามารถเปิดและคัดลอกได้ คุณไม่สามารถเรียกคืนสำเนาที่ส่งไปแล้ว')}</p>
         <p>{t(
           'AI Stickies stores your uploaded photo, style choices, pack captions and generated stickers in Supabase. A session cookie connects your browser to your work. Signing in can attach that work to your account. A separate cookie remembers your language.',
           'AI Stickies 會將你上傳的照片、選擇的畫風、貼圖組文字和生成的貼圖儲存在 Supabase。工作階段 Cookie 讓你用同一個瀏覽器找回作品。登入後，作品可以連結到你的帳號。另一個 Cookie 會記住你選擇的語言。',
@@ -44,8 +49,7 @@ export default async function Privacy() {
           '我們會定期清理未登入且一段時間未使用的工作階段。已登入的作品和已公開的貼圖組會保留。Stripe 會取得你的電子郵件信箱以完成結帳和寄送收據。我們會保存每筆訂單的付款識別碼和選擇的畫風。',
           '一定期間利用のない未ログインのセッションは順次削除します。ログイン中の作品と公開したセットは保存されます。決済と領収書のためにStripeにメールアドレスを送ります。注文ごとに決済の参照番号と絵柄を保存します。'
         )}</p>
-        <p>{t('Keep private photos, account information and payment details out of public issues.', '請勿在公開的問題頁面張貼私人照片、帳號或付款資訊。', '公開の問い合わせには、個人の写真やアカウント情報、決済情報を記載しないでください。')}</p>
-        <a className="text-link" href="https://github.com/ohong/ai-stickies/issues">{t('Contact the project', '聯絡我們', 'お問い合わせ')}</a>
+        <a className="text-link" href="/support">{t('Contact the project', '聯絡我們', 'お問い合わせ')}</a>
       </main>
       <Footer />
     </>

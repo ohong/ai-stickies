@@ -12,25 +12,12 @@ import { replyPacks, replySet, type ReplyPack } from '@/src/lib/studio/themes'
 import { KeepButton, ShareFile } from './share-file'
 import { useSticker } from './use-sticker'
 import { Swatch, ThemePicker } from './theme-picker'
+import { LineSheet } from './line-sheet'
+import { liffUrl } from '@/src/lib/line-liff'
+import { PublishingGuide } from './publishing-guide'
 
 export function CreatorHelp() {
-  const { t } = useLocale()
-  return (
-    <p className="creator-help">
-      {t(
-        'To publish a sticker set, upload this ZIP for review at ',
-        '若要上架正式貼圖，請把 ZIP 檔上傳至以下平台送審：',
-        'スタンプとして配信するには、ZIPファイルをアップロードして審査を申請してください。'
-      )}
-      <a
-        target="_blank"
-        rel="noopener noreferrer"
-        href={'https://creator.line.me/' + t('en', 'zh-hant', 'ja') + '/howto/'}
-      >
-        LINE Creators Market
-      </a>
-    </p>
-  )
+  return <PublishingGuide />
 }
 
 function ShareReply({ subject, design }: { subject: Subject; design: Design }) {
@@ -233,13 +220,14 @@ export function Replies({
             </div>
           )}
           <div className="send-actions mt-5 items-center">
+            <LineSheet key={JSON.stringify(items)} getImages={renderFiles} />
             {shareable && (
-              <button type="button" className="action share-action" onClick={share}>
+              <button type="button" className={liffUrl ? 'quiet-action' : 'action share-action'} onClick={share}>
                 <Icon name="share" />
                 {t('Share all 8', '分享 8 張', '8枚を共有')}
               </button>
             )}
-            <button type="button" className={shareable ? 'quiet-action' : 'action'} onClick={saveSet}>
+            <button type="button" className={shareable || liffUrl ? 'quiet-action' : 'action'} onClick={saveSet}>
               <Icon name="download" />
               {busy === 'zip' ? t('Packing…', '打包中…', '準備中…') : t('LINE ZIP', '下載 LINE ZIP', 'LINE用ZIP')}
             </button>

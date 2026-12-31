@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Fredoka, Nunito, Caveat } from 'next/font/google'
-import { Analytics } from '@vercel/analytics/next'
+import { Usage } from './components/usage'
 import './globals.css'
 import { Agentation } from './agentation'
 import { LineProvider } from './components/line-account'
@@ -54,7 +54,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <LocaleProvider initial={locale}>
           <LineProvider account={lineChannel()?.id ?? null}>{children}</LineProvider>
         </LocaleProvider>
-        {process.env.VERCEL === '1' && <Analytics />}
+        {process.env.VERCEL === '1' && <Usage />}
         <Agentation />
       </body>
     </html>
