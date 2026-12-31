@@ -6,7 +6,51 @@ interface ArtDirection {
   instruction: string
 }
 
+export const featuredDirections: ArtDirection[] = [
+  {
+    id: 'mochi',
+    label: ['Mochi cheeks', '麻糬臉', 'もちもちほっぺ'],
+    instruction: 'Draw a squishy rice-cake mascot, wide soft cheeks, dot eyes, tiny limbs, a caramel outline and peach blush.',
+  },
+  {
+    id: 'stamp',
+    label: ['Tea shop stamp', '茶行印章', 'お茶屋のはんこ'],
+    instruction: 'Use a hand-carved rubber stamp, chunky vermilion ink, cream shapes and a few dry chips along the silhouette.',
+  },
+  {
+    id: 'deadpan',
+    label: ['Deadpan diary', '厭世日記', '脱力日記'],
+    instruction: 'Draw a dry diary cartoon in wobbly black marker. Keep the face tiny and restrained, the body language wildly exaggerated.',
+  },
+  {
+    id: 'puppet',
+    label: ['Shadow puppets', '皮影戲偶', '影絵人形'],
+    instruction: 'Build a side-facing articulated paper puppet with dramatic bent joints, plum silhouettes, amber cutouts and brass pins.',
+  },
+  {
+    id: 'arcade',
+    label: ['Arcade action', '電玩必殺技', 'ゲームの必殺技'],
+    instruction: 'Use bold arcade key art with exaggerated foreshortening, indigo shadows, a lemon rim light and one sharp speed arc.',
+  },
+  {
+    id: 'milk',
+    label: ['Retro milk carton', '復古牛奶盒', 'レトロ牛乳パック'],
+    instruction: 'Draw a vintage dairy mascot with rounded navy outlines, cream and strawberry spot colors and an oversized button nose.',
+  },
+  {
+    id: 'brush',
+    label: ['One brush line', '一筆畫', 'ひと筆描き'],
+    instruction: 'Use a single sweeping tapered charcoal contour, large open shapes, expressive ink-dot eyes and one red cheek mark.',
+  },
+  {
+    id: 'bento',
+    label: ['Bento buddies', '便當小夥伴', 'お弁当キャラ'],
+    instruction: 'Shape a small edible character from rice, seaweed cutouts, omelet ribbons and carrot cheeks, with a clear face and pose.',
+  },
+]
+
 export const artDirections: ArtDirection[] = [
+  ...featuredDirections,
   {
     id: 'plush',
     label: ['Plush toy', '絨毛玩偶', 'ぬいぐるみ'],

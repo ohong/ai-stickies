@@ -6,6 +6,7 @@ import { Icon } from '@/app/components/brand'
 import { useLocale } from '@/app/components/locale-provider'
 import { subjectFile, type Subject, type Design, type Layout } from '@/src/lib/studio/paint'
 import { useSticker } from './use-sticker'
+import { MotionDialog } from './motion-dialog'
 import { palettes, themeById, type Palette, type Words } from '@/src/lib/studio/themes'
 import { Replies } from './replies'
 import { KeepButton, ShareFile, useFileUrl } from './share-file'
@@ -210,7 +211,7 @@ export function StickerEditor({
       </div>
       <fieldset disabled={disabled} className="editor-panel">
         <ThemePicker subject={subject} design={design} change={change} />
-        <div className="editor-tools">
+        <div className="editor-tools edit-actions">
           <button
             type="button"
             className="studio-tool"
@@ -231,6 +232,7 @@ export function StickerEditor({
             <Icon name="colors" size={19} />
             {t('Customize', '調整', 'アレンジ')}
           </button>
+          <MotionDialog key={key} file={file} />
         </div>
         {panel === 'message' && <WordsPanel design={design} change={change} />}
         {panel === 'more' && <Details design={design} change={change} />}

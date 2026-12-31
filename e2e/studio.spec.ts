@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { test, expect, type Page } from '@playwright/test'
 import sharp from 'sharp'
 
@@ -389,3 +389,63 @@ for (const [locale, cta, edit, keep] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
   })
 }
+
+test('a ready-made reply replays, keeps its animation on download and leads to the chosen drawing style', async ({ page }) => {
+  await page.route('**/api/session*', route => route.fulfill({
+    json: { success: true, data: { sessionId: 'demo', remainingGenerations: 5, history: [], latestUpload: null } },
+  }))
+  await page.goto('/en')
+  await page.getByRole('link', { name: 'Free animated stickers' }).click()
+  await button(page, 'Big hug').click()
+  const preview = page.locator('.sunny-play img')
+  await expect(preview).toHaveAttribute('src', /04\.webp$/)
+  await page.locator('.sunny-play').click()
+  await expect(preview).toHaveAttribute('src', /^blob:/)
+  const before = await preview.getAttribute('src')
+  await page.locator('.sunny-play').click()
+  await expect(preview).toHaveAttribute('src', /^blob:/)
+  await expect(preview).not.toHaveAttribute('src', before!)
+  const saved = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Save animation' }).click()
+  const bytes = await readFile(await (await saved).path())
+  expect(bytes.includes(Buffer.from('acTL'))).toBe(true)
+  expect(bytes.equals(await readFile('public/art/sunny/04.png'))).toBe(true)
+
+  await button(page, 'Art styles').click()
+  await button(page, 'Tea shop stamp').click()
+  await page.getByRole('link', { name: 'Try this style on my photo' }).click()
+  await expect(page.getByText('Art style · Tea shop stamp')).toBeVisible()
+})
+
+test('animated replies use the current artwork and save transparent APNGs without a new generation', async ({ page }) => {
+  const writes: string[] = []
+  page.on('request', req => {
+    if (req.method() === 'POST' && req.url().includes('/api/')) writes.push(req.url())
+  })
+  await page.goto('/create/instant?sample=cat&reply=1')
+  await page.getByRole('textbox', { name: 'Message' }).fill('See you!')
+  await button(page, 'Animate').click()
+  const dialog = page.getByRole('dialog')
+  const save = dialog.getByRole('link', { name: 'Save animation' })
+  const files: Buffer[] = []
+  for (const effect of ['Sparkles', 'Hearts', 'Confetti']) {
+    await dialog.getByRole('button', { name: effect }).click()
+    await expect(dialog.getByRole('img')).toBeVisible()
+    await expect(save).toHaveAttribute('download', 'sticker-' + effect.toLowerCase() + '.png')
+    const pending = page.waitForEvent('download')
+    await save.click()
+    const file = await readFile(await (await pending).path())
+    expect(file.length).toBeLessThan(1_000_000)
+    expect(await sharp(file).metadata()).toMatchObject({ width: 320, height: 270, hasAlpha: true })
+    expect(file.toString('ascii', 37, 41)).toBe('acTL')
+    expect(file.readUInt32BE(41)).toBe(16)
+    expect(file.readUInt32BE(45)).toBe(2)
+    files.push(file)
+  }
+  expect(new Set(files.map(file => file.toString('base64'))).size).toBe(3)
+  await dialog.getByRole('button', { name: 'Replay' }).click()
+  await expect(save).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Animate')).toBeFocused()
+  expect(writes).toEqual([])
+})

@@ -3,13 +3,12 @@ import type { StyleConfig, FidelityLevel } from '../types'
 export const STYLES: Record<FidelityLevel, StyleConfig> = {
   high: {
     id: 'high',
-    name: 'High Fidelity',
-    description: 'Detailed, realistic representation maintaining facial features',
+    name: 'Painted portrait',
+    description: 'A hand-painted likeness with expressive drawn features',
     promptModifiers: [
-      'highly detailed',
-      'realistic proportions',
-      'accurate facial features',
-      'professional quality',
+      'illustrated portrait',
+      'simplified facial shapes',
+      'painted shadow planes',
       'clean lines',
       'vibrant colors',
     ],

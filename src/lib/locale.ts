@@ -34,7 +34,8 @@ export type Translate = ReturnType<typeof translator>
 export function styleLabel(t: Translate, style: FidelityLevel | string) {
   switch (style.toLowerCase()) {
     case 'high fidelity':
-    case 'high': return t('High Fidelity', '寫實風', 'リアル')
+    case 'painted portrait':
+    case 'high': return t('Painted portrait', '手繪肖像', '手描き似顔絵')
     case 'stylized': return t('Stylized', '插畫風', 'イラスト')
     case 'abstract': return t('Abstract', '抽象風', 'ポップ')
     case 'minimalist': return t('Minimalist', '簡約風', 'シンプル')

@@ -182,7 +182,11 @@ export async function repairSticker(
     const editedLanguage = previous.data.metadata?.language
     if (typeof editedLanguage === 'string' && isValidLanguage(editedLanguage)) language = editedLanguage
   }
-  const prompt = `Redraw this ${style.style_name} sticker. ${job.repair_instruction}. Expression: ${sticker.emotion}. Keep the character and illustration style of the reference. No lettering.`
+  const prompt = buildPackStickerImagePrompt(
+    style.style_name,
+    `${sticker.emotion}. ${job.repair_instruction}`,
+    generation.style_description ?? ''
+  )
   const result = await generateJobImage(job.id, 'repair', provider, {
     prompt,
     referenceImage: Buffer.from(await reference.arrayBuffer()).toString(

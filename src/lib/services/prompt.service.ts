@@ -5,6 +5,7 @@
 
 import { generatePreviewPrompt as fireworksPreviewPrompt, generateStickerPromptsWithRetry } from '../ai/fireworks'
 import { getEmotionById } from '../../constants/emotions'
+import { artDirections } from '../../constants/art-directions'
 import { getStyleConfig, buildStylePrompt } from '../../constants/styles'
 import {
   STICKER_BASE_REQUIREMENTS,
@@ -167,12 +168,15 @@ function enrichPrompt(
   }
 }
 
+const redrawDirection =
+  'Create a new cartoon character from scratch. Use the reference only as a guide to age, hair shape, accessories, markings and colors. Rebuild the entire face in the chosen medium: simplified eyes, a tiny nose, a single expressive mouth and broad cheek shapes. Head, hands, body and props share one texture, line weight and shading. Exclude photographic skin, pasted faces and collage.'
+
 const previewScenes: Record<FidelityLevel, string> = {
-  chibi: 'A big hug. Enormous head, rosy cheeks, joyful closed crescent eyes, small hands hugging a plump coral heart. Cocoa brown contours and a touch of crayon texture.',
-  stylized: 'A little victory dance, both arms thrown high, a broad toothy grin and two confetti marks. Saturated retro comic inks, halftone shadow.',
-  high: 'A bright hello. Wave a hand beside the face with a tilted head, warm direct gaze and a natural smile. A carefully painted portrait.',
-  abstract: 'Laughing with eyes squeezed shut and one oversized tear of joy. Build the character from layered paper cutouts with strong color blocking.',
-  minimalist: 'Good night. Nestle a sleepy cheek against a big mint pillow. Use a few fluid ink strokes and one tiny crescent moon.',
+  chibi: 'Hug a huge coral heart. Cheek pressed into it, eyes squeezed into happy crescents.',
+  stylized: 'Victory jump! Both arms high, feet kicked back, huge open grin, two confetti marks.',
+  high: 'A warm hello. Tilt the head, wave beside the cheek and smile with one raised eyebrow.',
+  abstract: 'Laugh so hard the body folds over. One oversized tear flies sideways.',
+  minimalist: 'Good night. Sink into a mint pillow, one eyelid barely open, one tiny moon.',
 }
 
 function buildFallbackPreviewPrompt(
@@ -180,12 +184,16 @@ function buildFallbackPreviewPrompt(
   photoDescription: string,
   personalContext?: string
 ): string {
+  const details = photoDescription.trim()
+  // The picker stores its medium and optional user notes in one field.
+  const medium = artDirections.find(item => details.startsWith(item.instruction))
   return [
-    `Make one wordless ${styleConfig.name} messaging sticker of the reference subject.`,
+    redrawDirection,
+    'One wordless sticker. For pets use paws.',
     previewScenes[styleConfig.id],
-    'Preserve age, hair, accessories, signature colors and distinctive features. For pets, use expressive paws and natural animal anatomy.',
-    'Fill the frame with the face and gesture, one bold silhouette, a narrow white die-cut rim and clear space around it. Transparent background. No type, speech balloons or logos.',
-    `Style details: ${photoDescription}`,
+    medium?.instruction ?? STYLE_PROMPT_ADDITIONS[styleConfig.id],
+    'Large face, clear gesture, thin white rim, transparent background, clear margins.',
+    details.slice(medium?.instruction.length ?? 0).trim(),
     personalContext,
   ].filter(Boolean).join(' ')
 }
@@ -234,12 +242,12 @@ export function buildPackStickerImagePrompt(
   characterContext: string
 ): string {
   return [
-    `Draw one wordless ${styleName} messaging sticker. Preserve the reference character’s face, hair, signature colors and rendering style.`,
+    'Draw one wordless messaging sticker in the exact medium of the selected illustrated preview. Match its face shapes, line weight, palette and proportions throughout. Redraw every feature and limb together. No pasted photographic parts.',
     `Change the pose and expression for this reaction: ${scene}.`,
     'Replace all props from the preview. Use a large readable face, one clear gesture and only the prop needed for this reaction.',
     'Keep the same white die-cut rim, with transparency outside it. For pets, use expressive paws and natural animal anatomy.',
     'Leave breathing room on every side. No lettering, scenery or sticker sheet.',
-    characterContext,
+    characterContext || (styleName === 'High Fidelity' ? 'Painted portrait' : styleName),
   ].filter(Boolean).join(' ')
 }
 

@@ -128,6 +128,12 @@ export function StickerSamples() {
           {t('Try all 8 replies', '試試這 8 張貼圖', '8枚セットを試す')}
           <Icon name="right" />
         </Link>
+        <div>
+          <Link className="text-link" href="/create/samples">
+            {t('Free animated stickers', '免費動態貼圖', '無料の動くスタンプ')}
+            <Icon name="right" />
+          </Link>
+        </div>
       </div>
       <div className="sample-sheet">
         {replySet(t).map(([theme, caption], i) => (

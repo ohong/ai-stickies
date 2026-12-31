@@ -28,16 +28,18 @@ function photoError(error: string, t: Translate) {
 }
 
 export default function CreatePage() {
-  const fresh = useSearchParams().get('new') === '1'
+  const params = useSearchParams()
+  const fresh = params.get('new') === '1'
+  const initialMedium = artDirections.find(item => item.id === params.get('art'))?.id ?? ''
   const session = useSession()
-  return <PhotoPicker key={`${session.sessionId}-${fresh}`} session={session} fresh={fresh} />
+  return <PhotoPicker key={`${session.sessionId}-${fresh}-${initialMedium}`} session={session} fresh={fresh} initialMedium={initialMedium} />
 }
 
-function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession>; fresh: boolean }) {
+function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<typeof useSession>; fresh: boolean; initialMedium: string }) {
   const router = useRouter()
   const { t, locale } = useLocale()
   const [styleDescription, setStyleDescription] = useState('')
-  const [medium,setMedium] = useState('')
+  const [medium,setMedium] = useState(initialMedium)
   const style = artDirections.find(item => item.id===medium)
   const details = [style?.instruction,styleDescription.trim()].filter(Boolean).join(' ')
   const styleTooLong = details.length>500
@@ -87,6 +89,7 @@ function PhotoPicker({ session, fresh }: { session: ReturnType<typeof useSession
             '上傳照片免費試畫 5 種風格，再選一張做成 8 張日常貼圖。',
             '写真をアップロードして、5種類のAIイラストを無料で作成。好きな1枚で8つの返事を作れます。')}</p>
 
+        {style && !uploadedImage && <p className="mb-4 font-bold">{t('Art style','繪畫風格','イラストの画風')} · {t(...style.label)}</p>}
         {error ? (
           <div className="notice" role="alert">
             <p>{t('We couldn’t connect. Please try again.', '連線失敗，請再試一次。', '接続できませんでした。もう一度お試しください。')}</p>
