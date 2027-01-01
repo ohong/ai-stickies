@@ -11,7 +11,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { lookup } from 'node:dns/promises'
 import { getImageProvider } from '../src/lib/ai/provider'
-import { storageConfig } from '../src/lib/config'
+import { aiConfig, storageConfig } from '../src/lib/config'
 import { configuredLiffId } from '../src/lib/line-liff'
 
 const REQUIRED_ENV_VARS = [
@@ -29,12 +29,12 @@ const REQUIRED_COLUMNS = {
   session_usage: 'id,generation_count,max_generations,quota_resets_at',
   uploads: 'id',
   pending_uploads: 'storage_path,expires_at,cleaning',
-  generations: 'id,captions',
+  generations: 'id,captions,source_preview_id',
   style_previews: 'id',
   sticker_packs: 'id,sticker_count,ready',
   stickers: 'id,artwork_path',
-  generation_jobs: 'id,product,sticker_count,redraws,redraw_restored,budget_resume_at',
-  sticker_pack_orders: 'id,product,amount,currency,checkout_locale,previous_session_id,refunded_at',
+  generation_jobs: 'id,product,sticker_count,redraws,redraw_restored,budget_resume_at,image_provider',
+  sticker_pack_orders: 'id,product,amount,currency,checkout_locale,previous_session_id,refunded_at,image_provider',
   image_spend: 'job_id,reserved_usd,reported_usd',
   image_holds: 'owner_id,remaining',
 }
@@ -62,7 +62,7 @@ async function main() {
     ? ['FAL_API_KEY']
     : ['RUNWAY_IMAGE_ROUTER_ID', 'RUNWAY_IMAGE_ROUTER_SLUG']
   const missingVars = [...REQUIRED_ENV_VARS, ...providerVars].filter(v => !process.env[v]?.trim())
-  if (provider === 'runway' && !process.env.RUNWAY_API_KEY && !process.env.RUNWAYML_API_SECRET)
+  if (provider === 'runway' && !aiConfig.runwayApiKey.trim())
     missingVars.push('RUNWAY_API_KEY or RUNWAYML_API_SECRET')
 
   if (missingVars.length > 0) {

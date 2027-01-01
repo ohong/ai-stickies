@@ -110,8 +110,8 @@ export function hasStripeReadKey(): boolean {
 
 export function hasImageCredentials(provider = process.env.IMAGE_PROVIDER ?? 'runway'): boolean {
   if (provider === 'nano-banana-3') return !!process.env.FAL_API_KEY?.trim()
-  return provider === 'runway' && !!process.env.RUNWAY_API_KEY?.trim() &&
-    !!process.env.RUNWAY_IMAGE_ROUTER_ID?.trim() && !!process.env.RUNWAY_IMAGE_ROUTER_SLUG?.trim()
+  return provider === 'runway' && !!aiConfig.runwayApiKey.trim() &&
+    !!aiConfig.runwayRouterId.trim() && !!aiConfig.runwayRouterSlug.trim()
 }
 
 export function isStripeCheckoutConfigured(): boolean {
