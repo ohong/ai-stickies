@@ -96,6 +96,7 @@ describe('POST /api/stripe/checkout', () => {
 
   it('rejects invalid products and exhausted capacity before creating a session', async () => {
     expect((await POST(request({ product: 'legacy', locale: 'ja' }))).status).toBe(400)
+    expect((await POST(request({ product: 'personal', locale: ['ja'] }))).status).toBe(400)
     expect(rpc).not.toHaveBeenCalled()
     rpc.mockReset().mockResolvedValueOnce({ error: { message: 'DAILY_BUDGET' } })
     expect((await POST(request())).status).toBe(429)

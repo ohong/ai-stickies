@@ -6,8 +6,8 @@ export const siteLanguages = { en: 'English', 'zh-TW': '繁體中文', ja: '日�
 export type Locale = keyof typeof siteLanguages
 export const localeCookie = 'stickies-language'
 
-export function isLocale(value?: string): value is Locale {
-  return !!value && Object.hasOwn(siteLanguages, value)
+export function isLocale(value: unknown): value is Locale {
+  return typeof value === 'string' && Object.hasOwn(siteLanguages, value)
 }
 
 export function preferredLocale(saved?: string, accepted = ''): Locale {

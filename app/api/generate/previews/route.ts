@@ -4,7 +4,7 @@ import { createAdminClient } from '@/src/lib/supabase/admin'
 import { getRequestActor } from '@/src/lib/services/authorization.service'
 import { runStickerJobs } from '@/src/lib/services/generation-jobs.service'
 import { getImageProvider } from '@/src/lib/ai/provider'
-import { LANGUAGES } from '@/src/constants/languages'
+import { isValidLanguage } from '@/src/constants/languages'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     !body ||
     (reuse ? !isUuid(body.sourcePreviewId) || body.uploadId != null : !isUuid(body.uploadId)) ||
     (body.generationId != null && !isUuid(body.generationId)) ||
-    !Object.hasOwn(LANGUAGES, body.language) ||
+    !isValidLanguage(body.language) ||
     !Array.isArray(captions) ||
     captions.length > 24 ||
     !captions.every((c) => typeof c === 'string' && c.length <= 40) ||

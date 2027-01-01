@@ -44,6 +44,7 @@ it('rejects anonymous, mixed and inaccessible portrait requests', async () => {
   vi.mocked(getRequestActor).mockResolvedValueOnce({ sessionId: 'session', userId: null })
   expect((await preview({ sourcePreviewId })).status).toBe(401)
   expect((await preview({ sourcePreviewId, uploadId })).status).toBe(400)
+  expect((await preview({ sourcePreviewId, language: ['th'] })).status).toBe(400)
   expect(rpc).not.toHaveBeenCalled()
   rpc.mockResolvedValueOnce({ error: { message: 'ACCESS_DENIED' } })
   expect((await preview({ sourcePreviewId })).status).toBe(404)
