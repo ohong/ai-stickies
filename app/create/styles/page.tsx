@@ -9,24 +9,27 @@ import { STYLE_ORDER, STYLES } from '@/src/constants/styles'
 import { styleLabel } from '@/src/lib/locale'
 import { SendSticker } from '@/src/components/results/send-sticker'
 import { StylePreviewCard } from '@/src/components/styles/style-preview-card'
-import { PACK_PRICE } from '@/src/constants/pack-price'
+import { formatPackPrice, getPackPrice, isPackProduct, packName, type PackProduct } from '@/src/constants/pack-price'
+import { LineTerms, PackOptions } from '@/app/components/pack-options'
 import type { GeneratedPreview } from '@/src/hooks/use-generation'
 import { parseApiResponse } from '@/src/lib/utils/http'
 import type { Design } from '@/src/lib/studio/paint'
-import { demoDesign, themeById } from '@/src/lib/studio/themes'
+import { demoDesign, themeById, type ReplyOptions } from '@/src/lib/studio/themes'
 import type { PackOrderStatus } from '@/src/types/pack-order'
 
 interface GenerationData {
-  generation: { id: string; status: string; packStarted?: boolean }
+  generation: ReplyOptions & { id: string; status: string; packStarted?: boolean }
   completedStyleIds?: string[]
   orders?: PackOrderStatus[]
   checkoutAvailable: boolean
+  canReuse: boolean
   previews: GeneratedPreview[]
 }
 
 const exampleData: GenerationData = {
   generation: { id: 'garden', status: 'completed' },
   checkoutAvailable: false,
+  canReuse: false,
   previews: STYLE_ORDER.map(style => ({
     id: style,
     styleName: STYLES[style].name,
@@ -37,12 +40,14 @@ const exampleData: GenerationData = {
 }
 
 function StylesContent() {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const router = useRouter()
   const searchParams = useSearchParams()
   const generationId = searchParams.get('generationId')
   const example = !generationId && searchParams.get('example') === 'garden'
   const restoredStyle = searchParams.get('selected')
+  const initialProduct = searchParams.get('product')
+  const [product, setProduct] = useState<PackProduct>(isPackProduct(initialProduct) ? initialProduct : 'personal')
   const canceled = searchParams.get('checkout') === 'canceled'
   const [generationData, setGenerationData] = useState<GenerationData>()
   const [error, setError] = useState<'retry' | 'unavailable' | 'paused' | null>(null)
@@ -108,9 +113,12 @@ function StylesContent() {
   const data = example ? exampleData : generationData?.generation.id === generationId ? generationData : undefined
   const selectionId = selection?.generationId === data?.generation.id ? selection?.previewId : restoredStyle
   const selected = data?.previews.find(preview => preview.id === selectionId)
-    ?? (data?.checkoutAvailable ? undefined : data?.previews[0])
-  const purchase = data?.orders?.find(order => order.previewId === selected?.id)?.purchaseStatus
-  const selectedPaid = selected && (purchase === 'paid' || data?.completedStyleIds?.includes(selected.id))
+    ?? (!data?.checkoutAvailable || data.previews.length === 1 ? data?.previews[0] : undefined)
+  const order = data?.orders?.find(order => order.previewId === selected?.id)
+  const purchase = order?.purchaseStatus
+  const selectedPaid = selected && purchase !== 'refunded' && (purchase === 'paid' || data?.completedStyleIds?.includes(selected.id))
+  const resume = order && (purchase === 'open' || (purchase === 'unpaid' && (!order.isBound || order.product === 'legacy')))
+  const offer = getPackPrice(product, locale)
   const checkPayment = purchase === 'pending' || purchase === 'unknown'
   const waiting = !!data && !data.generation.packStarted && data.previews.length < STYLE_ORDER.length &&
     ['pending', 'processing'].includes(data.generation.status)
@@ -118,7 +126,7 @@ function StylesContent() {
   const missing = !example && !generationId
   const reconnecting = error === 'retry'
   const paused = error === 'paused'
-  const count = data?.previews.length ?? 0
+  const single = data?.previews.length === 1 && !waiting
 
   function checkAgain() {
     setError(null)
@@ -130,7 +138,7 @@ function StylesContent() {
       {error ? <p>{reconnecting
         ? t('Reconnecting…', '正在重新連線…', '再接続中…')
         : t('Still waiting for your stickers?', '還在等貼圖嗎？', 'スタンプをお待ちですか？')}</p>
-        : <p>{t(`${count} of 5 ready`, `已完成 ${count} / 5 張`, `5枚中${count}枚が完成`)}</p>}
+        : <p>{t('Drawing in progress…', '正在繪製中…', '作成中…', 'กำลังวาด…')}</p>}
       {(reconnecting || paused) && <button type="button" className="text-link" onClick={checkAgain}>
         {t('Check again', '再次查看', 'もう一度確認')}
       </button>}
@@ -145,7 +153,9 @@ function StylesContent() {
       router.push(results)
       return
     }
-    if (!data.checkoutAvailable || example) return
+    if (!data.checkoutAvailable || example || purchase === 'refunded') return
+    if (!resume) query.set('product', product)
+    query.set('locale', locale)
 
     setSubmitError('')
     setIsSubmitting(true)
@@ -153,7 +163,10 @@ function StylesContent() {
       const response = await fetch('/api/stripe/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ generationId, previewId: selected.id }),
+        body: JSON.stringify({
+          generationId, previewId: selected.id,
+          ...(resume ? { resume: true } : { product, locale }),
+        }),
       })
       const payload = await response.json().catch(() => null) as {
         url?: string
@@ -171,7 +184,13 @@ function StylesContent() {
         router.push(`/create/results?${query}`)
         return
       }
-      if (!response.ok || !payload?.url) throw new Error(payload?.error || 'Could not open checkout. Try again.')
+      if (payload?.code === 'PRODUCT_LOCKED') {
+        checkAgain()
+        setSubmitError(payload.code)
+        setIsSubmitting(false)
+        return
+      }
+      if (!response.ok || !payload?.url) throw new Error(payload?.code || 'CHECKOUT_FAILED')
       window.location.assign(payload.url)
     } catch (cause) {
       setSubmitError(cause instanceof Error ? cause.message : 'Could not open checkout.')
@@ -186,7 +205,7 @@ function StylesContent() {
         <div className="waiting">
           <Mascot pose="draw" size={154} className="painting" />
           <h1>{t('Drawing your stickers…', '正在畫你的貼圖…', 'スタンプを描いています…')}</h1>
-          <p className="lead">{t('Your stickers will appear here as they’re ready.', '畫好的貼圖會一張張出現在這裡。', 'できたスタンプから順番にここに表示されます。')}</p>
+
           {progress}
           <Link className="text-link mt-4" href="/history">{t('Come back later in My stickers', '稍後到「我的貼圖」查看', 'あとでマイスタンプで見る')}</Link>
         </div>
@@ -207,13 +226,18 @@ function StylesContent() {
         </>
       ) : (
         <>
-          <h1>{example ? t('Try a sample sticker', '試試範例貼圖', 'サンプルを試そう') : t('Choose your sticker', '選一張喜歡的貼圖', 'スタンプを選ぼう')}</h1>
+          <h1>{example ? t('Try a sample sticker', '試試範例貼圖', 'サンプルを試そう') : single
+            ? t('Your character is ready', '你的角色畫好了', 'キャラクターができました', 'ตัวละครของคุณพร้อมแล้ว')
+            : t('Choose your sticker', '選一張喜歡的貼圖', 'スタンプを選ぼう')}</h1>
           <p className="lead">
-            {t('Tap a sticker to see it up close and share it.', '點一下貼圖，就能放大看、加字或分享。', 'タップすると大きく表示され、文字を入れたり共有したりできます。')}
+            {single
+              ? t('Add a message or make eight free replies with this portrait.', '幫角色加上文字，或免費做成八張日常回覆。', '言葉を添えたり、この似顔絵で8つの返事を無料で作れます。', 'ใส่ข้อความหรือทำ 8 ข้อความฟรีจากภาพนี้')
+              : t('Tap a sticker to see it up close and share it.', '點一下貼圖，就能放大看、加字或分享。', 'タップすると大きく表示され、文字を入れたり共有したりできます。')}
           </p>
           {canceled && <p role="status">{t('Checkout canceled. Your style is still selected.', '已取消結帳，保留了原先選的畫風。', 'お支払いをキャンセルしました。絵柄は選択したままです。')}</p>}
           {(waiting || reconnecting || paused) && progress}
-          <fieldset className="style-options" disabled={isSubmitting}>
+          {single && data.checkoutAvailable && <a href="#packs" className="text-link mb-4">{t('See illustrated packs', '查看專屬貼圖組', 'セットを見る', 'ดูชุดภาพวาด')}</a>}
+          {!single && <fieldset className="style-options" disabled={isSubmitting}>
             <legend className="sr-only">{t('Sticker style', '貼圖畫風', '絵柄')}</legend>
             {data.previews.map(preview => (
               <StylePreviewCard key={preview.id} previewUrl={preview.previewUrl} styleName={styleLabel(t, preview.styleName)}
@@ -222,11 +246,12 @@ function StylesContent() {
                   setSubmitError('')
                 }} />
             ))}
-          </fieldset>
+          </fieldset>}
           {selected && <>
-            <p className="selected-style font-bold mb-1" aria-live="polite">{styleLabel(t, selected.styleName)}</p>
+            {!single && <p className="selected-style font-bold mb-1" aria-live="polite">{styleLabel(t, selected.styleName)}</p>}
             <SendSticker url={selected.previewUrl} name={styleLabel(t, selected.styleName)} disabled={isSubmitting}
               preview={{
+                initialReplies: data.generation,
                 design: designs[selected.id] ?? demoDesign(t,searchParams.get('reply'),initialTheme),
                 onReady: () => setDisplayed(selected.previewUrl),
                 initialSet: example && !selection && searchParams.get('set')==='1',
@@ -240,27 +265,41 @@ function StylesContent() {
             <Link className="text-link mt-4" href="/history">{t('Come back later in My stickers', '稍後到「我的貼圖」查看', 'あとでマイスタンプで見る')}</Link>
           ) : (
             <>
-              <div className="pack-offer">
-                {submitError && <p role="alert" className="text-destructive">{t('Couldn’t open checkout. Please try again.', '無法開啟結帳頁面，請再試一次。', 'お支払い画面を開けませんでした。もう一度お試しください。')}</p>}
-                {checkPayment ? (
+              <div className="pack-offer" id="packs">
+                {submitError && <p role="alert" className="notice">{submitError === 'DAILY_BUDGET'
+                  ? t('Today’s drawing slots are full. No payment was taken. Please try again after midnight UTC.', '今日製作名額已滿，尚未扣款。請於台灣時間早上 8 點後再試。', '本日の作成枠がいっぱいです。料金はかかりません。日本時間の午前9時以降にお試しください。', 'วันนี้คิววาดเต็มแล้ว ยังไม่มีการเรียกเก็บเงิน ลองอีกครั้งหลัง 7 โมงเช้าตามเวลาไทย')
+                  : submitError === 'PRODUCT_LOCKED'
+                  ? t('There is already an open checkout. Resume it below.', '已有未完成的結帳，請在下方繼續。', 'お支払いの途中です。下から再開してください。', 'มีรายการที่ยังชำระไม่เสร็จ ดำเนินการต่อด้านล่าง')
+                  : t('Couldn’t open checkout. Please try again.', '無法開啟結帳頁面，請再試一次。', 'お支払い画面を開けませんでした。もう一度お試しください。')}</p>}
+                {purchase === 'refunded' ? (
+                  <p role="status">{t('This order was refunded. Your free portrait is still yours.', '此訂單已退款。免費角色仍可使用。', 'この注文は返金済みです。無料の似顔絵は引き続きお使いいただけます。', 'คืนเงินคำสั่งซื้อนี้แล้ว ภาพวาดฟรีของคุณยังใช้ได้')}</p>
+                ) : checkPayment || selectedPaid ? (
                   <button type="button" className="quiet-action" onClick={checkout}>
-                    {t('Check payment status', '查看付款狀態', '決済状況を確認')}
+                    {selectedPaid ? t('View your pack', '查看貼圖組', 'セットを見る') : t('Check payment status', '查看付款狀態', '決済状況を確認')}
                   </button>
-                ) : data.checkoutAvailable || selectedPaid ? (
+                ) : data.checkoutAvailable ? (
                   <>
-                    <p>{selectedPaid
-                      ? t('You already own this pack.', '你已經購買這組貼圖。', 'このセットは購入済みです。')
-                      : t('Want 10 different reactions in one style? Pick a style above. One payment in US dollars.', '想用同一種畫風製作 10 張不同表情嗎？請在上方選擇畫風。以美元一次付清。', '同じ絵柄で10種類の表情を作りませんか？上で絵柄を選んでください。米ドルでの買い切りです。')}</p>
-                    <button type="button" className="quiet-action" onClick={checkout} disabled={!selected || isSubmitting || (!selectedPaid && displayed!==selected.previewUrl)}>
-                      {isSubmitting ? t('Opening checkout…', '前往結帳…', 'お支払い画面へ…') : selectedPaid
-                        ? t('View your pack', '查看貼圖組', 'セットを見る')
-                        : purchase === 'open'
-                        ? t(`Resume checkout · ${PACK_PRICE}`, `繼續結帳 · US${PACK_PRICE}`, `お支払いを再開 · US${PACK_PRICE}`)
-                        : t(`Buy 10 stickers · ${PACK_PRICE}`, `購買 10 張貼圖 · US${PACK_PRICE}`, `10枚セットを購入 · US${PACK_PRICE}`)}
+                    {resume ? (
+                      <p className="font-bold">{isPackProduct(order.product) ? packName(t, order.product) : 'AI Stickies'} · {t(`${order.stickerCount} stickers`, `${order.stickerCount} 張貼圖`, `${order.stickerCount}枚セット`, `สติกเกอร์ ${order.stickerCount} รูป`)}</p>
+                    ) : (
+                      <fieldset disabled={isSubmitting}>
+                        <legend className="mb-3 w-full text-2xl font-extrabold text-foreground">{t('A new drawing for every reply', '每句回覆都有不同動作', '返事ごとに違うポーズで', 'วาดท่าใหม่ให้ทุกข้อความ')}</legend>
+                        <p className="mb-4">{t('Choose a pack. Pay once, no subscription.', '選一組貼圖，單次付費，無須訂閱。', 'セットを選んでください。買い切りで月額料金はありません。', 'เลือกชุด จ่ายครั้งเดียว ไม่มีค่าสมาชิก')}</p>
+                        <PackOptions locale={locale} selection={{ product, choose: id => { setProduct(id); setSubmitError('') } }} />
+                      </fieldset>
+                    )}
+                    <LineTerms locale={locale} animated={(resume ? order.product : product) === 'animated'} />
+                    <button type="button" className="action action-large" onClick={checkout} disabled={!selected || isSubmitting || displayed !== selected.previewUrl}>
+                      {isSubmitting ? t('Opening checkout…', '前往結帳…', 'お支払い画面へ…') : resume
+                        ? t('Resume checkout', '繼續結帳', 'お支払いを再開', 'ชำระเงินต่อ') + ' · ' + formatPackPrice(order.amount, order.currency)
+                        : t(`Buy ${offer.stickerCount} stickers`, `購買 ${offer.stickerCount} 張貼圖`, `${offer.stickerCount}枚セットを購入`, `ซื้อสติกเกอร์ ${offer.stickerCount} รูป`) + ' · ' + offer.formatted}
                     </button>
                   </>
                 ) : <p>{t('Pack purchases are temporarily unavailable. All previews are free to save.', '貼圖組暫停販售，所有預覽圖都能免費儲存。', 'セットの販売は一時停止中です。すべてのプレビューを無料で保存できます。')}</p>}
               </div>
+              {selected && data.canReuse && <div><Link href={'/characters?selected=' + encodeURIComponent(selected.id)} className="text-link mt-5">
+                {t('Reuse this character', '再用這個角色', 'このキャラクターを使う', 'ใช้ตัวละครนี้อีกครั้ง')}
+              </Link></div>}
               <Link href="/create?new=1" className="text-link mt-4"><Icon name="photo" />{t('Try a different photo', '再換一張照片', '別の写真で作る')}</Link>
             </>
           )}

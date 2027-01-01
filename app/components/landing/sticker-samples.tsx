@@ -141,7 +141,7 @@ export function StickerSamples() {
             key={theme}
             prefetch={false}
             href={link + '&reply=' + i}
-            aria-label={t('Edit ' + caption, '編輯「' + caption + '」', caption + 'を編集')}
+            aria-label={t('Edit ' + caption, '編輯「' + caption + '」', caption + 'を編集', `แก้ไข ${caption}`)}
           >
             <Sample url={url} subject={subject} reply={i} />
           </Link>

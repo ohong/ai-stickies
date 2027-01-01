@@ -5,15 +5,17 @@ import { useLocale } from '@/app/components/locale-provider'
 import { Icon } from '@/app/components/brand'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { isLocale, siteLanguages, translator } from '@/src/lib/locale'
+import { isValidLanguage, LANGUAGES } from '@/src/constants/languages'
+import type { Language } from '@/src/types'
 import { download } from '@/src/lib/studio/canvas'
 import { creatorSet, renderSticker } from '@/src/lib/studio/line-export'
 import { subjectFile, type Design, type Subject } from '@/src/lib/studio/paint'
-import { replyPacks, replySet, type ReplyPack } from '@/src/lib/studio/themes'
+import { replyPacks, replySet, type ReplyOptions, type ReplyPack } from '@/src/lib/studio/themes'
+import { LineSheet } from './line-sheet'
+import { liffUrl } from '@/src/lib/line-liff'
 import { KeepButton, ShareFile } from './share-file'
 import { useSticker } from './use-sticker'
 import { Swatch, ThemePicker } from './theme-picker'
-import { LineSheet } from './line-sheet'
-import { liffUrl } from '@/src/lib/line-liff'
 import { PublishingGuide } from './publishing-guide'
 
 export function CreatorHelp() {
@@ -70,22 +72,40 @@ function useReplyFiles(subject: Subject, items: Design[]) {
   }
 }
 
+export function useReplyDraft(initial: ReplyOptions = {}) {
+  const [language, setLanguage] = useState<Language>()
+  const [pack, setPack] = useState<ReplyPack>(initial.replyPack ?? 'daily')
+  const [nickname, setNickname] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, Record<number, Design>>>({})
+  return { initial, language, setLanguage, pack, setPack, nickname, setNickname, drafts, setDrafts }
+}
+
 export function Replies({
+  draft,
   subject,
   onPick,
   close,
 }: {
+  draft: ReturnType<typeof useReplyDraft>
   subject: Subject
   onPick: (design: Design) => void
   close: () => void
 }) {
   const { locale, t } = useLocale()
-  const [language, setLanguage] = useState(locale)
-  const [pack, setPack] = useState<ReplyPack>('daily')
-  const [drafts, setDrafts] = useState<Record<string, Design[]>>({})
+  const { initial, setLanguage, pack, setPack, nickname, setNickname, drafts, setDrafts } = draft
+  const savedLanguage = initial.language && isValidLanguage(initial.language) ? initial.language : locale
+  const manual = isLocale(savedLanguage) ? undefined : savedLanguage
+  const language = draft.language ?? savedLanguage
+  const saved = language === savedLanguage && pack === (initial.replyPack ?? 'daily') ? initial.captions : undefined
   const draftKey = language + '/' + pack
-  const items: Design[] =
-    drafts[draftKey] ?? replySet(translator(language), pack).map(([theme, caption]) => ({ theme, caption }))
+  const personal = pack === 'family' || pack === 'home' || pack === 'birthdays'
+  const name = personal ? nickname.trim() : ''
+  const items = replySet(isLocale(language) ? translator(language) : () => '', pack).map<Design>(([theme, fallback], i) => {
+    const caption = saved?.[i] ?? fallback
+    const separator = language === 'ja' || language.startsWith('zh') ? '、' : language === 'th' || language === 'ko' ? ' ' : ', '
+    const greeting = name && caption ? name + separator + caption : caption
+    return drafts[draftKey]?.[i] ?? { theme, caption: greeting.length <= 40 ? greeting : caption }
+  })
   const [index, setIndex] = useState<number>()
   const [busy, setBusy] = useState<'share' | 'zip'>()
   const [error, setError] = useState(false)
@@ -95,7 +115,8 @@ export function Replies({
   const current = index === undefined ? undefined : items[index]
   const folder = t(...replyPacks[pack])
   function edit(next: Design) {
-    setDrafts({ ...drafts, [draftKey]: items.map((item, i) => (i === index ? next : item)) })
+    if (index === undefined) return
+    setDrafts({ ...drafts, [draftKey]: { ...drafts[draftKey], [index]: next } })
     bump(v => v + 1)
     setShareFailed(false)
     setError(false)
@@ -148,7 +169,7 @@ export function Replies({
             <select
               value={language}
               onChange={e => {
-                if (isLocale(e.target.value)) setLanguage(e.target.value)
+                if (isValidLanguage(e.target.value)) setLanguage(e.target.value)
                 setIndex(undefined)
                 setShareFailed(false)
                 setError(false)
@@ -159,8 +180,17 @@ export function Replies({
                   {label}
                 </option>
               ))}
+              {manual && <option value={manual} lang={manual}>{LANGUAGES[manual].nativeLabel}</option>}
             </select>
           </label>
+          {language === manual && (
+            <p className="mt-2 text-center text-sm">
+              {t('Tap a sticker to write your own caption. Blank stickers stay wordless.',
+                '點選貼圖即可輸入自己的文字，留空就不加字。',
+                'スタンプをタップして言葉を入力してください。空欄なら文字なしになります。',
+                'แตะสติกเกอร์เพื่อใส่ข้อความเอง เว้นว่างไว้หากไม่ต้องการข้อความ')}
+            </p>
+          )}
           <div
             className="choice-pills reply-packs"
             role="group"
@@ -182,13 +212,27 @@ export function Replies({
               </button>
             ))}
           </div>
+          {personal && (
+            <label className="reply-language mb-3">
+              {t('Nickname (optional)', '暱稱（選填）', 'ニックネーム（任意）', 'ชื่อเล่น (ไม่บังคับ)')}
+              <input
+                className="studio-field max-w-40"
+                maxLength={8}
+                value={nickname}
+                onChange={e => {
+                  setNickname(e.target.value)
+                  bump(v => v + 1)
+                }}
+              />
+            </label>
+          )}
           <div className="reply-grid">
             {items.map((item, i) => (
               <button
                 key={i}
                 type="button"
                 aria-pressed={i === index}
-                aria-label={t('Reply ' + (i + 1), '貼圖 ' + (i + 1), '返事 ' + (i + 1)) + ' ' + item.caption}
+                aria-label={t('Reply ' + (i + 1), '貼圖 ' + (i + 1), '返事 ' + (i + 1), 'สติกเกอร์ ' + (i + 1)) + ' ' + item.caption}
                 onClick={() => setIndex(i === index ? undefined : i)}
               >
                 <Swatch subject={subject} design={item} />
@@ -200,7 +244,7 @@ export function Replies({
               <input
                 type="text"
                 className="studio-field"
-                maxLength={20}
+                maxLength={40}
                 value={current.caption}
                 aria-label={t('Reply text', '回覆文字', '返事の言葉')}
                 onChange={e => edit({ ...current, caption: e.target.value, suggested: false })}

@@ -179,7 +179,11 @@ describe('GET /api/generations/[generationId]', () => {
   it('only exposes allowed generation fields (no session_id leak)', async () => {
     vi.mocked(getSessionIdFromCookie).mockResolvedValue(TEST_SESSION_ID)
     vi.mocked(getGenerationWithPreviews).mockResolvedValue({
-      generation: makeGeneration(),
+      generation: makeGeneration({
+        personal_context: '[theme:family] private notes',
+        language: 'th',
+        captions: ['นิด', '', '3', '4', '5', '6', '7', '8', '9'],
+      }),
       previews: [],
     } as any)
 
@@ -191,12 +195,31 @@ describe('GET /api/generations/[generationId]', () => {
     expect(json.generation).not.toHaveProperty('session_id')
     expect(json.generation).not.toHaveProperty('upload_id')
     expect(json.generation).not.toHaveProperty('provider')
+    expect(JSON.stringify(json)).not.toContain('private notes')
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(json.generation).toMatchObject({
+      language: 'th', replyPack: 'family', captions: ['นิด', '', '3', '4', '5', '6', '7', '8'],
+    })
 
     // Should include public fields
     expect(json.generation).toHaveProperty('id')
     expect(json.generation).toHaveProperty('status')
     expect(json.generation).toHaveProperty('language')
     expect(json.generation).toHaveProperty('createdAt')
+  })
+
+  it('ignores unknown reply sets and denies access by cookie alone after the owner signs in', async () => {
+    vi.mocked(getSessionIdFromCookie).mockResolvedValue(TEST_SESSION_ID)
+    const generation = makeGeneration({ personal_context: '[theme:unknown] private notes', captions: ['안녕'] })
+    const read = () => GET(createRequest(TEST_GENERATION_ID), createParams(TEST_GENERATION_ID))
+    vi.mocked(getGenerationWithPreviews).mockResolvedValue({ generation, previews: [] })
+    const data = await (await read()).json()
+    expect(data.generation).not.toHaveProperty('replyPack')
+    expect(data.generation.captions).toEqual(['안녕'])
+    vi.mocked(getGenerationWithPreviews).mockResolvedValue({ generation: { ...generation, user_id: 'owner' }, previews: [] })
+    const denied = await read()
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toEqual({ error: 'Access denied' })
   })
 
   // -----------------------------------------------------------------------

@@ -123,7 +123,7 @@ export async function POST(
     if (error) {
       if (error.message === 'REPAIR_USED')
         return Response.json(
-          { error: 'This pack has already used its redraw.' },
+          { error: 'This pack has no redraws left.' },
           { status: 409 }
         )
       if (error.message === 'RATE_LIMIT_EXCEEDED')

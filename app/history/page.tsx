@@ -23,9 +23,16 @@ export default function HistoryPage() {
       <Header />
       <main id="main-content" className="mx-auto max-w-3xl px-5 pt-8 pb-20 text-center">
         <h1 className="text-4xl sm:text-5xl">{t('My stickers', '我的貼圖', 'マイスタンプ')}</h1>
-        <Link className="text-link mt-2" href="/collection">
-          <Icon name="album" size={18}/>{t('Open my album on this device','打開這部裝置上的相簿','この端末のアルバムを開く')}
-        </Link>
+        <div className="mt-2 flex flex-wrap justify-center gap-x-6">
+          <Link className="text-link" href="/collection">
+            <Icon name="album" size={18}/>{t('Open my album on this device','打開這部裝置上的相簿','この端末のアルバムを開く')}
+          </Link>
+          {(signedIn || emailSignInMode() !== 'off') && (
+            <Link className="text-link" href="/characters">
+              <Icon name="photo" size={18}/>{t('My characters', '我的角色', 'マイキャラクター', 'ตัวละครของฉัน')}
+            </Link>
+          )}
+        </div>
         <p className="mt-3 mb-7 text-lg text-muted-foreground">{t('Open a set to share or save your favorites.', '點選一組貼圖，就可以分享或儲存。', 'セットを開いて、お気に入りを共有・保存できます。')}</p>
         {isLoading ? <p role="status">{t('Loading…', '載入中…', '読み込み中…')}</p>
           : error ? (
@@ -55,7 +62,7 @@ export default function HistoryPage() {
                           : t('Sticker pack', '貼圖組', 'スタンプセット')}</h2>
                       <p className={item.status === 'failed' ? 'text-destructive' : 'text-foreground'}>
                         {item.stage === 'checkout' ? t('Check order status', '查看訂單狀態', '注文状況を確認') : statuses[item.status]}
-                        {!!item.styleCount && <span> · {t(`${item.styleCount} style${item.styleCount > 1 ? 's' : ''}`, `${item.styleCount} 種畫風`, `${item.styleCount}種類`)}</span>}
+                        {!!item.styleCount && <span> · {t(`${item.styleCount} style${item.styleCount > 1 ? 's' : ''}`, `${item.styleCount} 種畫風`, `${item.styleCount}種類`, `${item.styleCount} สไตล์`)}</span>}
                       </p>
                       <time className="text-sm text-muted-foreground" dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time>
                     </div>

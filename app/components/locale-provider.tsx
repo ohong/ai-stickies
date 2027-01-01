@@ -36,6 +36,11 @@ export function LocaleProvider({ initial, children }: { initial: Locale; childre
       router.replace(url.pathname + url.search + url.hash, { scroll: false })
     } else {
       setSaved(language)
+      const url = new URL(window.location.href)
+      if ((path === '/create/styles' || path === '/create/results') && url.searchParams.has('locale')) {
+        url.searchParams.set('locale', language)
+        window.history.replaceState(window.history.state, '', url)
+      }
       router.refresh()
     }
   }

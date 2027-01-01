@@ -60,6 +60,6 @@ export function getLanguageConfig(code: Language): LanguageConfig {
   return LANGUAGES[code]
 }
 
-export function isValidLanguage(code: string): code is Language {
-  return Object.hasOwn(LANGUAGES, code)
+export function isValidLanguage(code: unknown): code is Language {
+  return typeof code === 'string' && Object.hasOwn(LANGUAGES, code)
 }

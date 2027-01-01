@@ -291,7 +291,7 @@ describe('getOrCreateSession', () => {
 
 describe('checkRateLimit', () => {
   it('returns allowed=true with remaining generations', async () => {
-    const session = makeSession({ generation_count: 3, max_generations: 10 })
+    const session = makeSession({ generation_count: 0 })
     const { supabase, forTable } = createMockSupabase()
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 
@@ -301,12 +301,12 @@ describe('checkRateLimit', () => {
     const result = await checkRateLimit('session-1')
 
     expect(result.allowed).toBe(true)
-    expect(result.remaining).toBe(7)
+    expect(result.remaining).toBe(1)
     expect(result.total).toBe(sessionConfig.maxGenerations)
   })
 
   it('returns allowed=false when generations are exhausted', async () => {
-    const session = makeSession({ generation_count: 10, max_generations: 10 })
+    const session = makeSession({ generation_count: 1 })
     const { supabase, forTable } = createMockSupabase()
     vi.mocked(createAdminClient).mockReturnValue(supabase as unknown as ReturnType<typeof createAdminClient>)
 

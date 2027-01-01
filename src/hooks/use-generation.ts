@@ -111,7 +111,8 @@ export function useGeneration(onLimit?: () => void) {
       } catch (err) {
         const exhausted = err instanceof ApiError && err.code === 'PREVIEW_LIMIT'
         if (exhausted) onLimit?.()
-        const errorMessage = exhausted ? null : err instanceof Error ? err.message : 'Generation failed'
+        const errorMessage = exhausted ? null : err instanceof ApiError && err.code === 'DAILY_BUDGET'
+          ? err.code : err instanceof Error ? err.message : 'Generation failed'
         setState((prev) => ({
           ...prev,
           isGenerating: false,

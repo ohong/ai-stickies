@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { generateSimplePackPrompts } from '../../lib/services/prompt.service'
+import { buildPackStickerImagePrompt, generateSimplePackPrompts } from '../../lib/services/prompt.service'
+import { reactionLabel, translator } from '../../lib/locale'
+import { reaction } from '../../lib/studio/motion'
+import { replyPacks, replySet, type ReplyPack } from '../../lib/studio/themes'
 import type { Language } from '../../types'
 
 const languages: Language[] = ['en', 'ja', 'zh-TW', 'zh-CN', 'th', 'id', 'ko']
@@ -7,8 +10,6 @@ const languages: Language[] = ['en', 'ja', 'zh-TW', 'zh-CN', 'th', 'id', 'ko']
 describe('default reaction pack', () => {
   it.each(languages)('covers everyday replies and wordless reactions in %s', (language) => {
     const pack = generateSimplePackPrompts({
-      style: 'chibi',
-      characterDescription: 'reference character',
       count: 10,
       language,
     })
@@ -22,8 +23,6 @@ describe('default reaction pack', () => {
 
   it('keeps Japanese acknowledgments in the selected language', () => {
     const pack = generateSimplePackPrompts({
-      style: 'chibi',
-      characterDescription: 'reference character',
       count: 10,
       language: 'ja',
     })
@@ -32,3 +31,34 @@ describe('default reaction pack', () => {
       .toEqual(['了解！', 'ありがとう！', '今向かってる！', 'ごめん！'])
   })
 })
+
+it.each([8, 10, 24])('provides %i distinct reactions for a Thai set', count => {
+  const prompts = generateSimplePackPrompts({
+    count, language: 'th',
+  })
+  expect(prompts).toHaveLength(count)
+  expect(new Set(prompts.map(prompt => prompt.scene)).size).toBe(count)
+  expect(prompts[1].textContent).toMatch(/[ก-๙]/)
+})
+
+it.each(Object.keys(replyPacks) as ReplyPack[])(
+  'matches eight distinct %s gestures to the editable caption slots',
+  theme => {
+    const personalContext = '[theme:' + theme + '] gardening'
+    const prompts = generateSimplePackPrompts({ language: 'th', count: 24, personalContext })
+    expect(new Set(prompts.map(prompt => prompt.scene)).size).toBe(24)
+    const firstEight = prompts.slice(0, 8)
+    expect(new Set(firstEight.map(prompt => reaction(prompt.emotion))).size).toBeGreaterThanOrEqual(5)
+    for (const locale of ['en', 'zh-TW', 'ja', 'th'] as const) {
+      const t = translator(locale)
+      expect(firstEight.map(prompt => reactionLabel(t, prompt.emotion))).toEqual(replySet(t, theme).map(entry => entry[1]))
+      expect(prompts.map(prompt => reactionLabel(t, prompt.emotion))).not.toContain(reactionLabel(t))
+    }
+    for (const prompt of firstEight) {
+      const drawing = buildPackStickerImagePrompt('Chibi', prompt.scene, personalContext)
+      expect(drawing).toContain('gardening')
+      expect(drawing).not.toContain('[theme:')
+      expect(prompt.textContent).toBeNull()
+    }
+  }
+)

@@ -4,9 +4,29 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
+export async function verifyCombinedArchive(response: Response, count: number) {
+  if (!response.ok) throw new Error('Combined download returned HTTP ' + response.status)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  if (bytes.length <= 4.5 * 1024 * 1024) throw new Error('Combined download too small: ' + bytes.length)
+  const temporary = await mkdtemp(join(tmpdir(), 'combined-archive-'))
+  try {
+    const path = join(temporary, 'combined.zip')
+    await writeFile(path, bytes)
+    execFileSync('unzip', ['-tqq', path])
+    const files = execFileSync('unzip', ['-Z1', path], { encoding: 'utf8' }).trim().split('\n')
+    if (files.length !== count || files.some(file => !file.endsWith('.zip'))) {
+      throw new Error('Incomplete combined download: ' + files.length + ' of ' + count)
+    }
+    console.log('Combined archive downloaded:', bytes.length, 'bytes in', count, 'packs')
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
+  }
+}
+
 export async function verifyImageArchive(
   response: Response,
-  platform: 'line' | 'whatsapp'
+  platform: 'line' | 'whatsapp',
+  count = platform === 'line' ? 8 : 10
 ) {
   if (!response.ok) throw new Error(platform + ' export failed')
   const temporary = await mkdtemp(join(tmpdir(), 'sticker-archive-'))
@@ -18,7 +38,7 @@ export async function verifyImageArchive(
       .split('\n')
     const ext = platform === 'line' ? 'png' : 'webp'
     const numbered = Array.from(
-      { length: platform === 'line' ? 8 : 10 },
+      { length: count },
       (_, i) => String(i + 1).padStart(2, '0') + '.' + ext
     )
     const expected = [

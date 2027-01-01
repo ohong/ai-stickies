@@ -40,7 +40,7 @@ export function DownloadAllButton({ onDownload, isDownloading, currentDownload, 
       <Icon name="download" />
       {isDownloading && currentDownload === 'all packs'
         ? t('Preparing ZIP…', '打包中…', 'ZIPを作成中…')
-        : t(`Download all (${packCount} packs)`, `下載全部 ${packCount} 組`, `全${packCount}セットを保存`)}
+        : t(`Download all (${packCount} packs)`, `下載全部 ${packCount} 組`, `全${packCount}セットを保存`, `ดาวน์โหลดทั้งหมด (${packCount} ชุด)`)}
     </button>
   )
 }

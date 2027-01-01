@@ -221,6 +221,35 @@ test.describe('Upload Flow', () => {
     await expect(page.getByRole('button', { name: /preview my stickers/i })).toHaveCount(0)
   })
 
+  test('uses the visual style and edited replies, and offers a cutout when free capacity is full', async ({ page }) => {
+    await mockSessionApi(page, {
+      checkoutAvailable: true,
+      latestUpload: {
+        uploadId: 'restored-upload-id', previewUrl: '/art/portrait.webp',
+        filename: 'restored-photo.png', sizeBytes: 1024,
+      },
+    })
+    await page.route('**/api/generate/previews', route => {
+      const data = route.request().postDataJSON()
+      expect(data.captions).toHaveLength(8)
+      expect(data.captions.slice(0, 2)).toEqual(['Auntie, dinner?', ''])
+      expect(data.personalContext).toBe('[theme:home]')
+      expect(data.styleDescription).toContain('rubber stamp')
+      return route.fulfill({ status: 429, json: { code: 'DAILY_BUDGET', error: 'Daily limit' } })
+    })
+    await page.goto('/create')
+    await page.getByRole('button', { name: 'Tea shop stamp' }).click()
+    await expect(page.getByRole('combobox', { name: 'Art style' })).toHaveValue('stamp')
+    await page.getByText(/add details/i).click()
+    await page.getByLabel('Who is this pack for?').selectOption('home')
+    await page.getByLabel('Sticker caption 1').fill('Auntie, dinner?')
+    await page.getByLabel('Sticker caption 2').clear()
+    await page.getByRole('button', { name: 'Preview my stickers' }).click()
+    await expect(page.getByText(/All free portraits have been claimed/)).toBeVisible()
+    await page.getByRole('link', { name: /Use a photo cutout/ }).click()
+    await expect(page).toHaveURL(/\/create\/instant$/)
+  })
+
   test('mobile upload restore shows CTA above the fold', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'mobile-only coverage')
     await mockSessionApi(page, {
@@ -311,24 +340,27 @@ test('a Traditional Chinese visitor makes a free sticker and keeps it when chang
   await expect(page.getByText('選好貼圖後，就可以加上文字。')).toBeVisible()
   await expect(page.getByText('貼圖文字語言')).toHaveCount(0)
   await page.getByRole('button', { name: '免費試做貼圖' }).click()
-  await expect(page.getByRole('heading', { name: '選一張喜歡的貼圖' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '你的角色畫好了' })).toBeVisible()
   expect(language).toBe('zh-TW')
   expect(direction).toContain('plush toy')
   expect(direction).toContain('戴紅帽子')
   await expect(page.getByRole('button', { name: '儲存圖片' })).toBeEnabled()
   await page.getByRole('combobox', { name: '語言' }).selectOption('ja')
-  await expect(page.getByRole('radio', { name: 'ちびキャラ' })).toBeChecked()
+  await expect(page.getByRole('img', { name: 'ちびキャラ' })).toBeVisible()
   await expect(page.getByRole('button', { name: '画像を保存' })).toBeEnabled()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
-  await expect(page.getByRole('heading', { name: 'スタンプを選ぼう' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'キャラクターができました' })).toBeVisible()
   expect(checkoutCalls).toBe(0)
 })
 
-test('Back to a shared landing page restores its language and help links', async ({ page }) => {
+test('Back to a shared landing page restores its language and help links', async ({ page, isMobile }) => {
   await page.goto('/en')
-  const menu = page.getByRole('button', { name: 'Menu' })
-  if (await menu.isVisible()) await menu.click()
+  if (isMobile) {
+    const menu = page.getByRole('button', { name: 'Menu' })
+    await menu.click()
+    await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  }
   await page.getByRole('link', { name: 'Pricing' }).click()
   await expect(page).toHaveURL(/\/pricing$/)
   await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW')

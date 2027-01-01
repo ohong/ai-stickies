@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const style = styleLabel(t, pack.style_name)
-  const title = t(`${style} sticker pack`, `${style}貼圖組`, `${style}のスタンプセット`)
+  const title = t(`${style} sticker pack`, `${style}貼圖組`, `${style}のスタンプセット`, `ชุดสติกเกอร์${style}`)
   const description = t('Tap a sticker to save it or send it on LINE.', '點選貼圖就能儲存或傳給 LINE 好友。', 'スタンプをタップして保存したり、LINEで送ったりできます。')
   const shareUrl = getShareUrl(slug)
 

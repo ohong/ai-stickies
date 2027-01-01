@@ -65,7 +65,9 @@ pack.zip
 
 Use **Make 8 replies** under a photo cutout or AI drawing. Edit the captions or themes, then choose **LINE ZIP**. To combine designs, use **Keep in album**, open **My album**, and select 8, 16, 24, 32 or 40 items in order. The first item supplies the cover and chat icon. Clear browser data only after downloading your work.
 
-The USD 9.99 pack contains 10 distinct AI reactions. Use its marketplace export to select eight, or download all ten for personal use. The full download also includes metadata and cannot be submitted as a LINE set.
+The Personal and Animated products each include eight reactions. Deluxe includes 24. Select 8, 16 or 24 available stickers in the marketplace export. With a legacy ten-sticker order, select eight for LINE. The full download for personal use includes metadata and cannot be submitted as a LINE set.
+
+For the Animated product, **Animated LINE ZIP** builds a separate [animated sticker archive](https://creator.line.me/en/guideline/animationsticker/). It contains eight transparent 320 × 270 APNGs, a 240 × 240 animated cover, and a static 96 × 74 chat tab. The initial frame shows the complete reply. Standard ZIP and gift exports contain still images.
 
 AI Stickies requests [transparent PNGs from Nano Banana 3](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3). The export pipeline checks visible and transparent pixels, preserves native alpha and limits individual stickers to 300 KB. Camera photos use a separate on-device cutout. For older flat backgrounds, only pixels connected to the outer edge are removed.
 

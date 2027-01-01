@@ -16,6 +16,7 @@ interface StickerData {
 }
 
 interface StickerPackCardProps {
+  expected?: number
   styleName: string
   stickers: StickerData[]
   onStickerClick: (sticker: StickerData, index: number) => void
@@ -25,6 +26,7 @@ interface StickerPackCardProps {
 }
 
 export function StickerPackCard({
+  expected,
   styleName,
   stickers,
   onStickerClick,
@@ -43,7 +45,7 @@ export function StickerPackCard({
             <CardTitle className="text-base sm:text-lg font-semibold text-foreground truncate">
               {styleLabel(t, styleName)}
             </CardTitle>
-            <p className="text-base text-muted-foreground tabular-nums">{t(`${stickers.length} stickers`, `${stickers.length} 張貼圖`, `${stickers.length}枚`)}</p>
+            <p className="text-base text-muted-foreground tabular-nums">{t(`${stickers.length} stickers`, `${stickers.length} 張貼圖`, `${stickers.length}枚`, `สติกเกอร์ ${stickers.length} รูป`)}</p>
           </div>
           {onDownload && <DownloadPackButton
             packName={styleName}
@@ -55,7 +57,7 @@ export function StickerPackCard({
       </CardHeader>
 
       <CardContent className="px-4 sm:px-6">
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 sm:gap-3">
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-4 gap-2 sm:gap-3">
           {sortedStickers.map((sticker, index) => (
             <StickerThumbnail
               key={sticker.id}
@@ -65,6 +67,9 @@ export function StickerPackCard({
               onClick={() => onStickerClick(sticker, index)}
               priority={index < 3}
             />
+          ))}
+          {Array.from({ length: Math.max(0, (expected ?? 0) - stickers.length) }, (_, index) => (
+            <StickerThumbnailSkeleton key={index} />
           ))}
         </div>
       </CardContent>
@@ -84,8 +89,8 @@ export function StickerPackCardSkeleton() {
       </CardHeader>
 
       <CardContent className="px-4 sm:px-6">
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 sm:gap-3">
-          {Array.from({ length: 10 }).map((_, i) => (
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-4 gap-2 sm:gap-3">
+          {Array.from({ length: 8 }).map((_, i) => (
             <StickerThumbnailSkeleton key={i} />
           ))}
         </div>

@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "oh-line-launch": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/cleanup-sessions",

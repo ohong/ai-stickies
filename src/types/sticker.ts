@@ -43,7 +43,6 @@ export interface StyleConfig {
   id: FidelityLevel
   name: string
   description: string
-  promptModifiers: string[]
   textStyle: TextStyleConfig
   exampleEmoji: string
 }

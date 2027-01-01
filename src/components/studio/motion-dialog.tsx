@@ -9,10 +9,20 @@ import { animateSticker, type Effect } from '@/src/lib/studio/motion'
 import type { Words } from '@/src/lib/studio/themes'
 import { useFileUrl } from './share-file'
 
-const choices: [Effect, Words][] = [
-  ['sparkles', ['Sparkles', '閃亮亮', 'キラキラ']],
-  ['hearts', ['Hearts', '愛心', 'ハート']],
-  ['confetti', ['Confetti', '彩紙', '紙吹雪']],
+export const motionChoices: [Effect, Words][] = [
+  ['sparkles', ['Sparkles', '閃亮亮', 'キラキラ', 'ประกาย']],
+  ['hearts', ['Hearts', '愛心', 'ハート', 'หัวใจ']],
+  ['confetti', ['Confetti', '彩紙', '紙吹雪', 'กระดาษโปรย']],
+  ['check', ['Check mark', '打勾', 'チェック', 'เครื่องหมายถูก']],
+  ['dash', ['Speed lines', '速度線', 'スピード線', 'เส้นความเร็ว']],
+  ['drops', ['Teardrops', '淚滴', '涙', 'หยดน้ำตา']],
+  ['laugh', ['Laughter', '笑聲', '笑い声', 'เสียงหัวเราะ']],
+  ['shock', ['Lightning', '閃電', '稲妻', 'สายฟ้า']],
+  ['moon', ['Moonlight', '月光', '月明かり', 'แสงจันทร์']],
+  ['music', ['Music', '音符', '音符', 'โน้ตดนตรี']],
+  ['petals', ['Petals', '花瓣', '花びら', 'กลีบดอกไม้']],
+  ['steam', ['Steam', '熱氣', '湯気', 'ไอน้ำ']],
+  ['bubbles', ['Bubbles', '泡泡', '泡', 'ฟองอากาศ']],
 ]
 
 function Preview({ file, effect }: { file: Blob; effect: Effect }) {
@@ -72,7 +82,7 @@ export function MotionDialog({ file }: { file?: Blob }) {
               'アニメーションPNGで保存します。トークによっては最初の画像だけが表示されます。')}
           </DialogDescription>
           <div className="editor-tools">
-            {choices.map(([id, label]) => (
+            {motionChoices.map(([id, label]) => (
               <button key={id} type="button" className="studio-tool aria-pressed:bg-[#ffe69d]"
                 aria-pressed={id === effect} onClick={() => setEffect(id)}>{t(...label)}</button>
             ))}

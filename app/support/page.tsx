@@ -1,3 +1,4 @@
+import { hasLibrary } from '@/src/lib/config'
 import Link from 'next/link'
 import { Header } from '@/app/components/layout/header'
 import { Footer } from '@/app/components/layout/footer'
@@ -45,7 +46,7 @@ export default async function Support() {
         <Mascot pose="heart" size={96} />
         <h1 className="text-4xl">{t('How can we help?', '需要什麼協助？', 'お困りですか？', 'ให้เราช่วยอะไรบ้าง')}</h1>
       </div>
-      {topics.map(topic => <section key={topic.href} className="bg-white border-2 rounded-3xl p-5 my-4">
+      {topics.filter(topic => topic.href !== '/history' || hasLibrary()).map(topic => <section key={topic.href} className="bg-white border-2 rounded-3xl p-5 my-4">
         <h2 className="text-2xl">{topic.title}</h2>
         <p className="my-2 text-lg">{topic.body}</p>
         <Link className="text-link" href={topic.href}>{topic.action}<Icon name="right" size={18} /></Link>

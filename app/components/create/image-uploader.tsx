@@ -42,7 +42,7 @@ export function ImageUploader({ onUpload, isUploading, disabled }: UploaderProps
         </span>
         <span className="mt-5 hidden sm:inline">{t('Or drop your photo here', '也可以把照片拖到這裡', '写真をここにドロップすることもできます')}</span>
         <span className="mt-3 text-base text-muted-foreground sm:mt-1">
-          {t(`JPG, PNG, or WebP up to ${max}MB`, `JPG、PNG 或 WebP，最大 ${max} MB`, `JPG、PNG、WebP（${max}MBまで）`)}
+          {t(`JPG, PNG, or WebP up to ${max}MB`, `JPG、PNG 或 WebP，最大 ${max} MB`, `JPG、PNG、WebP（${max}MBまで）`, `JPG, PNG หรือ WebP ขนาดไม่เกิน ${max} MB`)}
         </span>
       </button>
     </div>

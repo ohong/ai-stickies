@@ -24,12 +24,13 @@ interface StickerModalProps {
   stickers: StickerData[]
   currentIndex: number
   onNavigate: (index: number) => void
+  redrawsRemaining?: number
   onRedraw?: (instruction: string) => Promise<void>
   onRefresh?: () => void
   onCaption?: (caption: string) => Promise<void>
 }
 
-export function StickerModal({ published, isOpen, onClose, sticker, stickers, currentIndex, onNavigate, onCaption, onRedraw, onRefresh }: StickerModalProps) {
+export function StickerModal({ redrawsRemaining, published, isOpen, onClose, sticker, stickers, currentIndex, onNavigate, onCaption, onRedraw, onRefresh }: StickerModalProps) {
   const { t } = useLocale()
   const [state, setState] = useState<'saving' | 'saved' | 'error' | 'idle'>('idle')
   const [draft, setDraft] = useState<string>()
@@ -57,7 +58,7 @@ export function StickerModal({ published, isOpen, onClose, sticker, stickers, cu
 
   return (
     <Dialog open={isOpen} onOpenChange={open => { if (!open && !saving) onClose() }}>
-      <DialogContent className="sm:max-w-xl" onKeyDown={event => {
+      <DialogContent className="sm:max-w-xl max-h-[90dvh] overflow-y-auto" onKeyDown={event => {
         if (event.target instanceof HTMLInputElement) return
         if (event.key === 'ArrowLeft') navigate(currentIndex - 1)
         if (event.key === 'ArrowRight') navigate(currentIndex + 1)
@@ -65,7 +66,7 @@ export function StickerModal({ published, isOpen, onClose, sticker, stickers, cu
         <DialogHeader className="px-9">
           <DialogTitle className="text-center">{title}</DialogTitle>
           <DialogDescription className="text-center">
-            {t(`#${currentIndex + 1} of ${count}`, `第 ${currentIndex + 1} 張，共 ${count} 張`, `${count}枚中${currentIndex + 1}枚目`)}
+            {t(`#${currentIndex + 1} of ${count}`, `第 ${currentIndex + 1} 張，共 ${count} 張`, `${count}枚中${currentIndex + 1}枚目`, `รูปที่ ${currentIndex + 1} จาก ${count}`)}
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center justify-between">
@@ -94,7 +95,7 @@ export function StickerModal({ published, isOpen, onClose, sticker, stickers, cu
         </details>}
         {onRedraw && !dirty && <details className="editor">
           <summary>{t('Redraw this sticker', '重畫這張貼圖', '描き直す')}</summary>
-          <p>{t('One redraw is included per pack. It replaces this sticker.', '每組限重畫一次，完成後會取代這張貼圖。', '描き直しは1セットにつき1回です。このスタンプが置き換わります。')}</p>
+          <p>{t(`This replaces the sticker. Redraws left: ${redrawsRemaining}`, `這張貼圖會被取代。剩餘重畫次數：${redrawsRemaining}`, `このスタンプが置き換わります。残り${redrawsRemaining}回`, `รูปใหม่จะแทนที่รูปเดิม วาดใหม่ได้อีก ${redrawsRemaining} ครั้ง`)}</p>
           <form onSubmit={event => save(event, onRedraw)}>
             <input name="value" required pattern=".*\S.*" maxLength={200} disabled={saving}
               aria-label={t('What should change?', '想改哪裡？', 'どこを変えますか？')}

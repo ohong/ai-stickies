@@ -19,7 +19,7 @@ export function StickerThumbnail({ imageUrl, emotion, textContent, onClick, prio
   const name = reactionLabel(t, emotion)
   return (
     <button type="button" onClick={onClick}
-      aria-label={[t(`View ${name} sticker`, `查看「${name}」貼圖`, `「${name}」のスタンプを見る`), textContent].filter(Boolean).join(' · ')}
+      aria-label={[t(`View ${name} sticker`, `查看「${name}」貼圖`, `「${name}」のスタンプを見る`, `ดูสติกเกอร์${name}`), textContent].filter(Boolean).join(' · ')}
       className="aspect-square rounded-2xl bg-[#fff7e7] p-1 hover:bg-[#ffeabf] transition-colors">
       {unavailable === imageUrl
         ? <span>{t('Tap to retry', '點一下重試', '再読み込み')}</span>

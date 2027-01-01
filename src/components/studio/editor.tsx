@@ -7,13 +7,14 @@ import { useLocale } from '@/app/components/locale-provider'
 import { subjectFile, type Subject, type Design, type Layout } from '@/src/lib/studio/paint'
 import { useSticker } from './use-sticker'
 import { MotionDialog } from './motion-dialog'
-import { palettes, themeById, type Palette, type Words } from '@/src/lib/studio/themes'
-import { Replies } from './replies'
+import { palettes, themeById, type Palette, type Words, type ReplyOptions } from '@/src/lib/studio/themes'
+import { Replies, useReplyDraft } from './replies'
 import { KeepButton, ShareFile, useFileUrl } from './share-file'
 import { ThemePicker } from './theme-picker'
 
 export interface StudioControls {
   initialSet?: boolean
+  initialReplies?: ReplyOptions
   onReady?: () => void
   design: Design
   change: (design: Design) => void
@@ -120,7 +121,7 @@ function WordsPanel({ design, change }: StudioControls) {
       <div className="flex gap-2">
         <input
           type="text"
-          maxLength={20}
+          maxLength={40}
           value={design.caption}
           aria-label={t('Message', '文字', 'メッセージ')}
           className="studio-field"
@@ -172,6 +173,7 @@ export function StickerEditor({
   change,
   disabled,
   initialSet,
+  initialReplies,
   onReady,
   fallback,
 }: StudioControls & {
@@ -183,6 +185,7 @@ export function StickerEditor({
   const { t } = useLocale()
   const [panel, setPanel] = useState<'message' | 'more' | undefined>(design.caption ? 'message' : undefined)
   const [showReplies, setShowReplies] = useState(!!initialSet)
+  const draft = useReplyDraft(initialReplies)
   const [dark, setDark] = useState(false)
   const { file, preview, failed, key } = useSticker(subject, design)
   const src = useFileUrl(preview)
@@ -260,7 +263,7 @@ export function StickerEditor({
             }}
           />
         </div>
-        {showReplies && <Replies subject={subject} onPick={change} close={() => setShowReplies(false)} />}
+        {showReplies && <Replies draft={draft} subject={subject} onPick={change} close={() => setShowReplies(false)} />}
       </fieldset>
     </div>
   )

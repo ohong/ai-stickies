@@ -2,7 +2,8 @@ import archiver from 'archiver'
 import { Readable } from 'node:stream'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '../../supabase/admin'
-import { storageConfig, generationConfig } from '../../config'
+import { isLineCount } from '@/src/constants/line-specs'
+import { storageConfig } from '../../config'
 import { AuthorizationError } from '../authorization.service'
 import {
   createMainImageComposite,
@@ -25,7 +26,8 @@ export async function loadPackFiles(pack: ExportPack) {
   )
   if (
     !pack.ready ||
-    rows.length !== generationConfig.defaultPackSize ||
+    rows.length !== pack.sticker_count ||
+    ![8, 10, 24].includes(rows.length) ||
     rows.some((s, i) => s.sequence_number !== i + 1)
   ) {
     throw new AuthorizationError(
@@ -51,6 +53,11 @@ export async function loadPackFiles(pack: ExportPack) {
   )
 }
 
+export function marketplaceSize(pack: ExportPack, selection?: unknown) {
+  if (Array.isArray(selection)) return selection.length
+  return pack.stickers.length === 10 ? 8 : pack.stickers.length
+}
+
 export async function packArchive(
   pack: ExportPack,
   marketplace: boolean,
@@ -59,11 +66,11 @@ export async function packArchive(
   if (marketplace && selection !== undefined) {
     if (
       !Array.isArray(selection) ||
-      selection.length !== 8 ||
-      new Set(selection).size !== 8
+      !isLineCount(selection.length) ||
+      new Set(selection).size !== selection.length
     ) {
       throw new AuthorizationError(
-        'Choose eight distinct stickers.',
+        'Choose 8, 16 or 24 distinct stickers from this pack.',
         400,
         'SELECTION'
       )
@@ -76,7 +83,7 @@ export async function packArchive(
   const files = await loadPackFiles(pack)
   const selected = Array.isArray(selection) && marketplace
     ? selection.map((id) => files.find((file) => file.id === id)!)
-    : files.slice(0, 8)
+    : files.slice(0, marketplaceSize(pack))
   const stickers = !marketplace ? files : await Promise.all(selected.map(async (sticker, index) => {
     try {
       const buffer = await resizeForMarketplace(sticker.buffer)

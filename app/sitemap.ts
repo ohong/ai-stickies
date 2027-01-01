@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getAppUrl } from "@/src/lib/config";
+import { getAppUrl, hasLibrary, hasPortraits } from "@/src/lib/config";
 
 const BASE_URL = getAppUrl();
 
@@ -11,13 +11,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 1,
     },
-    ...['en', 'zh-TW', 'ja'].map(language => ({
+    ...['en', 'zh-TW', 'ja', 'th'].map(language => ({
       url: `${BASE_URL}/${language}`,
       changeFrequency: 'weekly' as const,
       priority: 1,
     })),
     {
-      url: `${BASE_URL}/create`,
+      url: `${BASE_URL}/${hasPortraits() ? 'create' : 'create/instant'}`,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 0.9,
@@ -29,7 +29,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.7,
     },
     {
-      url: `${BASE_URL}/gallery`,
+      url: `${BASE_URL}/${hasLibrary() ? 'gallery' : 'create/samples'}`,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 0.7,

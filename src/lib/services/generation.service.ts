@@ -1,5 +1,4 @@
 import { v5 as stableId } from 'uuid'
-import { ImagePollPending } from '../ai/image-poll-pending'
 /**
  * Generation service for creating style previews
  * Orchestrates AI generation and storage
@@ -10,7 +9,7 @@ import { generateJobImage } from './image-job.service'
 import { resultToBase64, type ImageProvider } from '@/src/lib/ai/provider'
 import { generateSimplePreviewPrompt } from '@/src/lib/services/prompt.service'
 import { processForLine } from '@/src/lib/services/image-processing.service'
-import { STYLE_ORDER, getStyleConfig } from '@/src/constants/styles'
+import { getStyleConfig } from '@/src/constants/styles'
 import { storageConfig } from '@/src/lib/config'
 import { getSignedUrl } from '@/src/lib/utils/storage'
 import type { FidelityLevel, Language, StylePreview } from '@/src/types/database'
@@ -18,6 +17,7 @@ import type { FidelityLevel, Language, StylePreview } from '@/src/types/database
 export interface GeneratePreviewsInput {
   generationId: string
   jobId: string
+  leaseToken: string
   provider: ImageProvider
   sessionId: string
   uploadId: string
@@ -41,7 +41,7 @@ export interface GeneratePreviewsResult {
 }
 
 /**
- * Generate style previews for all 5 styles
+ * Generate the one portrait used as the reference for the paid set.
  */
 export async function generateStylePreviews(
   input: GeneratePreviewsInput
@@ -63,52 +63,24 @@ export async function generateStylePreviews(
   const referenceImageBase64 = Buffer.from(arrayBuffer).toString('base64')
   const mimeType = imageData.type || 'image/png'
 
-  // Generate previews for all styles in parallel
-  const previewPromises = STYLE_ORDER.map(async (fidelityLevel) => {
-    return generateSinglePreview({
-      jobId: input.jobId,
-      provider: input.provider,
-      generationId,
-      sessionId: input.sessionId,
-      fidelityLevel,
-      referenceImageBase64,
-      mimeType,
-      styleDescription: input.styleDescription,
-      personalContext: input.personalContext,
-    })
-  })
-
-  const results = await Promise.allSettled(previewPromises)
-
-  for (const result of results) {
-    if (result.status === 'rejected' && result.reason instanceof ImagePollPending) throw result.reason
-  }
-
-  // Collect successful previews
-  const previews: GeneratedPreview[] = []
-  const errors: string[] = []
-
-  for (const result of results) {
-    if (result.status === 'fulfilled') {
-      previews.push(result.value)
-    } else {
-      errors.push(result.reason?.message ?? 'Unknown error')
-      console.warn('[previews] Style failed:', result.reason?.message ?? 'Unknown error')
-    }
-  }
-
-  if (previews.length === 0) {
-    throw new Error(`All preview generations failed: ${errors.join(', ')}`)
-  }
-
-  return {
+  const preview = await generateSinglePreview({
+    jobId: input.jobId,
+    leaseToken: input.leaseToken,
+    provider: input.provider,
     generationId,
-    previews,
-  }
+    sessionId: input.sessionId,
+    fidelityLevel: 'high',
+    referenceImageBase64,
+    mimeType,
+    styleDescription: input.styleDescription,
+    personalContext: input.personalContext,
+  })
+  return { generationId, previews: [preview] }
 }
 
 interface SinglePreviewInput {
   jobId: string
+  leaseToken: string
   provider: ImageProvider
   generationId: string
   sessionId: string
@@ -142,7 +114,7 @@ async function generateSinglePreview(
     personalContext: input.personalContext,
   })
 
-  const result = await generateJobImage(input.jobId, input.fidelityLevel, input.provider, {
+  const result = await generateJobImage(input.jobId, input.leaseToken, input.fidelityLevel, input.provider, {
     prompt,
     referenceImage: input.referenceImageBase64,
     referenceImageMimeType: input.mimeType,

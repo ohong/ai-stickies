@@ -11,7 +11,7 @@ export function SocialShareLinks({ slug, packName }: { slug: string; packName: s
   const [copy, setCopy] = useState<'idle' | 'copied' | 'manual'>('idle')
   const url = getShareUrl(slug)
   const style = styleLabel(t, packName)
-  const text = t(`Take a look at these ${style} stickers made with AI Stickies!`, `看看用 AI Stickies 做的${style}貼圖！`, `AI Stickiesで作った「${style}」のスタンプを見てね！`)
+  const text = t(`Take a look at these ${style} stickers made with AI Stickies!`, `看看用 AI Stickies 做的${style}貼圖！`, `AI Stickiesで作った「${style}」のスタンプを見てね！`, `มาดูสติกเกอร์${style}ที่ทำด้วย AI Stickies กัน!`)
   const links = { LINE: getLineShareUrl(url), WhatsApp: getWhatsAppShareUrl(url, text), X: getTwitterShareUrl(url, text) }
 
   async function copyLink() {

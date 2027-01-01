@@ -15,7 +15,7 @@ export async function generateMetadata() {
   return {
     alternates: {
       canonical: `${site}/${locale}`,
-      languages: { en: `${site}/en`, 'zh-TW': `${site}/zh-TW`, ja: `${site}/ja`, 'x-default': site },
+      languages: { en: `${site}/en`, 'zh-TW': `${site}/zh-TW`, ja: `${site}/ja`, th: `${site}/th`, 'x-default': site },
     },
   }
 }

@@ -18,7 +18,7 @@ export function useAuth() {
     let mounted = true
     function update(next: User | null) {
       if (!mounted) return
-      if (current !== undefined && (next?.id ?? null) !== current && /^\/(create|history)(\/|$)/.test(location.pathname)) {
+      if (current !== undefined && (next?.id ?? null) !== current && /^\/(create|history|characters)(\/|$)/.test(location.pathname)) {
         window.location.reload()
         return
       }
