@@ -54,7 +54,8 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
     id: latestUpload.uploadId, url: latestUpload.previewUrl,
     filename: latestUpload.filename, size: latestUpload.sizeBytes,
   } : null, [fresh, latestUpload])
-  const { uploadedImage, isUploading, error: uploadError, uploadFile, clearUpload } = useUpload(initial, refresh)
+  const { uploadedImage: photo, isUploading, error: uploadError, uploadFile, clearUpload } = useUpload(initial, refresh)
+  const uploadedImage = canGenerate ? photo : null
   const generation = useGeneration(refresh)
   const busy = generation.isGenerating || Boolean(generation.generationId)
   const limited = !canGenerate && !isLoading && !error
@@ -165,7 +166,7 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
             </p>
           </>
         )}
-        {!isUploading && (!uploadedImage || limited || error || generation.error) && (
+        {!isUploading && (!uploadedImage || generation.error) && (
           <Link className="instant-link" href="/create/instant">
             <Icon name="camera" size={25}/>
             <span>{t('Use a photo cutout','直接用照片去背','写真を切り抜いて作る')}
@@ -174,7 +175,7 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
             <Icon name="right" size={20}/>
           </Link>
         )}
-        {!isUploading && (!uploadedImage || limited) && (session.signedIn || emailSignInMode() !== 'off') && <div className="mt-5">
+        {!isUploading && !uploadedImage && (session.signedIn || emailSignInMode() !== 'off') && <div className="mt-5">
           <Link className="text-link" href="/characters">{t('Reuse a saved character', '使用已儲存的角色', '保存したキャラクターを使う', 'ใช้ตัวละครที่บันทึกไว้')}</Link>
         </div>}
         {!isUploading && !uploadedImage && (
