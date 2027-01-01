@@ -8,7 +8,6 @@ Quick setup guide to get AI Stickies running.
 - Active Supabase project
 - Optional Stripe account for one-time sticker pack purchases
 - An image provider credential (fal or Runway)
-- Optional Fireworks API key for prompt optimization; templates work without it
 
 ## Step 1: Environment Variables
 
@@ -27,7 +26,6 @@ FAL_API_KEY=
 RUNWAY_API_KEY=your_runway_key
 RUNWAY_IMAGE_ROUTER_ID=your_router_uuid
 RUNWAY_IMAGE_ROUTER_SLUG=ai-stickies-images-v1
-FIREWORKS_API_KEY=your_optional_fireworks_key
 
 # Stripe
 STRIPE_SECRET_KEY=your_stripe_secret_key

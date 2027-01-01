@@ -11,7 +11,6 @@ Turn a photo into eight editable stickers for LINE. Try a [sample pack](https://
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS 4
 - **Backend:** Supabase (PostgreSQL + private upload and sticker storage served through signed URLs)
 - **Image Generation:** Nano Banana 3 through fal. Developers can also select Runway Gen-4 Image Turbo. See [provider setup and costs](docs/SETUP.md).
-- **Prompt Optimization:** Fireworks AI
 - **Payments:** Stripe Checkout for individual sticker pack orders
 - **Package Manager:** Bun
 - **Testing:** Vitest unit tests and Playwright E2E tests

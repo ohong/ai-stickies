@@ -5,13 +5,6 @@ export const STYLES: Record<FidelityLevel, StyleConfig> = {
     id: 'high',
     name: 'Painted portrait',
     description: 'A hand-painted likeness with expressive drawn features',
-    promptModifiers: [
-      'illustrated portrait',
-      'simplified facial shapes',
-      'painted shadow planes',
-      'clean lines',
-      'vibrant colors',
-    ],
     textStyle: {
       font: 'Rounded Mplus 1c Bold',
       color: '#FFFFFF',
@@ -26,14 +19,6 @@ export const STYLES: Record<FidelityLevel, StyleConfig> = {
     id: 'stylized',
     name: 'Stylized',
     description: 'Artistic interpretation with expressive features',
-    promptModifiers: [
-      'stylized illustration',
-      'expressive features',
-      'dynamic poses',
-      'artistic flair',
-      'bold outlines',
-      'saturated colors',
-    ],
     textStyle: {
       font: 'M PLUS Rounded 1c',
       color: '#FFFFFF',
@@ -48,14 +33,6 @@ export const STYLES: Record<FidelityLevel, StyleConfig> = {
     id: 'abstract',
     name: 'Abstract',
     description: 'Simplified forms with artistic interpretation',
-    promptModifiers: [
-      'abstract art style',
-      'simplified shapes',
-      'geometric forms',
-      'modern art',
-      'flat design',
-      'bold colors',
-    ],
     textStyle: {
       font: 'Noto Sans',
       color: '#FFFFFF',
@@ -70,15 +47,6 @@ export const STYLES: Record<FidelityLevel, StyleConfig> = {
     id: 'chibi',
     name: 'Chibi',
     description: 'Cute, super-deformed style with big head and small body',
-    promptModifiers: [
-      'chibi style',
-      'big head small body',
-      'kawaii',
-      'cute expressions',
-      'rounded features',
-      'pastel colors',
-      'anime inspired',
-    ],
     textStyle: {
       font: 'Kosugi Maru',
       color: '#FFFFFF',
@@ -93,14 +61,6 @@ export const STYLES: Record<FidelityLevel, StyleConfig> = {
     id: 'minimalist',
     name: 'Minimalist',
     description: 'Clean, simple design with essential features only',
-    promptModifiers: [
-      'minimalist style',
-      'simple lines',
-      'essential features only',
-      'clean design',
-      'white space',
-      'monochrome accent',
-    ],
     textStyle: {
       font: 'Inter',
       color: '#333333',
@@ -123,10 +83,4 @@ export const STYLE_ORDER: FidelityLevel[] = [
 
 export function getStyleConfig(level: FidelityLevel): StyleConfig {
   return STYLES[level]
-}
-
-export function buildStylePrompt(level: FidelityLevel, basePrompt: string): string {
-  const style = STYLES[level]
-  const modifiers = style.promptModifiers.join(', ')
-  return `${basePrompt}, ${modifiers}`
 }

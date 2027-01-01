@@ -66,7 +66,6 @@ export const aiConfig = {
   runwayApiKey: process.env.RUNWAY_API_KEY ?? process.env.RUNWAYML_API_SECRET ?? '',
   runwayRouterId: process.env.RUNWAY_IMAGE_ROUTER_ID ?? '',
   runwayRouterSlug: process.env.RUNWAY_IMAGE_ROUTER_SLUG ?? '',
-  fireworksApiKey: process.env.FIREWORKS_API_KEY ?? '',
 }
 
 // Session configuration
@@ -85,7 +84,6 @@ export const storageConfig = {
 
 // Generation configuration
 export const generationConfig = {
-  defaultPackSize: 10 as const, // US-1.4: 10 stickers per pack
   batchSize: 5 as const, // Generate N images at a time
   pollIntervalMs: optionalEnvNumber('POLL_INTERVAL_MS', 2000),
   maxPollAttempts: optionalEnvNumber('MAX_POLL_ATTEMPTS', 60),

@@ -52,9 +52,6 @@ export async function generateStickerPack(
   const prompts =
     job.prompts ??
     generateSimplePackPrompts({
-      style: style.fidelity_level,
-      characterDescription:
-        generation.style_description || 'character in the reference image',
       personalContext: generation.personal_context ?? undefined,
       language: generation.language,
       count,

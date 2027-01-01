@@ -6,7 +6,7 @@ eval "$(supabase status -o env | sed -n -E '/^(API_URL|DB_URL|ANON_KEY|SERVICE_R
 [[ "$API_URL" == http://127.0.0.1:55341 ]]
 export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" SUPABASE_SECRET_KEY="$SERVICE_ROLE_KEY"
 export IMAGE_PROVIDER=runway RUNWAY_API_KEY=local-fixture RUNWAY_IMAGE_ROUTER_ID=local-router RUNWAY_IMAGE_ROUTER_SLUG=local-router
-export CRON_SECRET=local-fixture-cron FIREWORKS_API_KEY='' STRIPE_SECRET_KEY=sk_test_local_fixture STRIPE_WEBHOOK_SECRET=whsec_local_fixture
+export CRON_SECRET=local-fixture-cron STRIPE_SECRET_KEY=sk_test_local_fixture STRIPE_WEBHOOK_SECRET=whsec_local_fixture
 export NEXT_PUBLIC_EMAIL_SIGN_IN=code STRIPE_STICKER_PACK_PRICE_ID='' NEXT_PUBLIC_LINE_LIFF_ID=1234567890-Fixture
 export NEXT_PUBLIC_APP_URL=http://localhost:34681 LIVE_E2E_URL=http://localhost:34681 NEXT_TELEMETRY_DISABLED=1
 STRIPE_SUPPORT_EMAIL=support@example.com bun scripts/verify-setup.ts --line --payments
