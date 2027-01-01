@@ -3,6 +3,7 @@ import { test, expect, Page } from '@playwright/test'
 async function mockSessionApi(
   page: Page,
   overrides: {
+    signedIn?: boolean
     remainingGenerations?: number
     maxGenerations?: number
     generationCount?: number
@@ -26,6 +27,7 @@ async function mockSessionApi(
         success: true,
         data: {
           sessionId: 'test-session-id',
+          signedIn: overrides.signedIn,
           generationCount: count,
           remainingGenerations: remaining,
           maxGenerations: max,
@@ -63,11 +65,12 @@ test.describe('Rate Limiting - Exhausted Generations', () => {
     await expect(page.getByRole('button', { name: /preview my stickers/i })).toHaveCount(0)
   })
 
-  test('generate button is disabled when an uploaded photo exists but no generations remain', async ({ page }) => {
+  test('can reuse a character after using the free portrait on a previous upload', async ({ page }) => {
     await mockSessionApi(page, {
+      signedIn: true,
       remainingGenerations: 0,
-      maxGenerations: 10,
-      generationCount: 10,
+      maxGenerations: 1,
+      generationCount: 1,
       latestUpload: {
         uploadId: 'restored-upload-id',
         previewUrl: 'https://test.supabase.co/storage/v1/object/sign/uploads/restored-photo.png?token=test',
@@ -80,6 +83,7 @@ test.describe('Rate Limiting - Exhausted Generations', () => {
     const generateBtn = page.getByRole('button', { name: /preview my stickers/i })
     await expect(page.getByText(/used today.s free previews/i)).toBeVisible()
     await expect(generateBtn).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Reuse a saved character' })).toHaveAttribute('href', '/characters')
   })
 
   test('upload dropzone is hidden when no remaining generations', async ({ page }) => {
