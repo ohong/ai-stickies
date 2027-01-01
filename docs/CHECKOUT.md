@@ -39,4 +39,4 @@ If a webhook was missed, reopening a completed order checks its latest charge. D
 
 ## Verification
 
-`bun run verify:payments` checks environment configuration and Stripe Checkout read access and prints the local catalog. It does not create sessions or verify delivery. In a sandbox, check the hosted amount, cancel and resume, complete payment, then return with the webhook delayed and replay the signed event. Verify that the pack appears once with the correct sticker count and redraw allowance. CI uses disposable database rows, simulated provider images and signed fixture events.
+`bun run verify:payments` checks environment configuration and Stripe Checkout read access and prints the local catalog. It does not create sessions or verify delivery. In a sandbox, check the hosted amount, cancel and resume, complete payment, then return with the webhook delayed and replay the signed event. Verify that the pack appears once with the correct sticker count and redraw allowance. The separate `bash scripts/verify-local-release.sh` check uses disposable database rows, simulated provider images and signed fixture events.

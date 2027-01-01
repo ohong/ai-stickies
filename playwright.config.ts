@@ -11,7 +11,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  workers: process.env.CI ? 4 : undefined,
   reporter: 'html',
   use: {
     baseURL,
@@ -39,7 +39,7 @@ export default defineConfig({
       NEXT_PUBLIC_LINE_LIFF_ID: process.env.NEXT_PUBLIC_LINE_LIFF_ID,
       NEXT_PUBLIC_EMAIL_SIGN_IN: process.env.NEXT_PUBLIC_EMAIL_SIGN_IN,
     },
-    command: `bun run dev --port ${port}`,
+    command: `${process.env.CI ? 'bun run start' : 'bun run dev'} --port ${port}`,
     url: baseURL,
     reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === 'true',
   },

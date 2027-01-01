@@ -12,7 +12,7 @@ bun x playwright test e2e/characters.spec.ts e2e/thai.spec.ts --project=chromium
 bun x playwright test e2e/pricing-flow.spec.ts e2e/paid-results.spec.ts e2e/animated-pack.spec.ts --project=chromium --workers=1
 ```
 
-Repeat the affected browser checks with `--project=mobile-safari` and `--project=mobile-android`. These use iPhone WebKit and Pixel Chromium emulation. CI separately exercises the real API and private storage against disposable test data, including simultaneous claims on a one-time LINE transfer and expired file cleanup. Live provider generation, hosted Stripe checkout and LINE sending still need real accounts and devices. A live AI request can incur provider charges even when the customer sees a free preview.
+Repeat the affected browser checks with `--project=mobile-safari` and `--project=mobile-android`. These use iPhone WebKit and Pixel Chromium emulation. Run `bash scripts/verify-local-release.sh` separately to exercise the API and private storage against disposable local test data, including simultaneous claims on a one-time LINE transfer and expired file cleanup. Live provider generation, hosted Stripe checkout and LINE sending still need real accounts and devices. A live AI request can incur provider charges even when the customer sees a free preview.
 
 ## Photo and free replies
 
