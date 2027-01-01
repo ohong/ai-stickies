@@ -11,7 +11,7 @@ import { Progress } from '@/components/ui/progress'
 import { useDownload } from '@/src/hooks/use-download'
 import { parseApiResponse } from '@/src/lib/utils/http'
 import { StickerPackCard, StickerPackCardSkeleton } from '@/src/components/results/sticker-pack-card'
-import type { OrderProduct } from '@/src/constants/pack-price'
+import { isPackProduct, type OrderProduct } from '@/src/constants/pack-price'
 import { AnimatedPack } from '@/src/components/results/animated-pack'
 import { PaidLineSheet } from '@/src/components/studio/line-sheet'
 import { PaidGiftButton } from '@/src/components/studio/gift'
@@ -385,7 +385,7 @@ function ResultsContent() {
           {/* Load the checkout locale through the proxy, even when this browser uses another language. */}
           <a className="text-link" href={`/create/styles?${new URLSearchParams({
             generationId, selected: order.previewId,
-            ...(order.product !== 'legacy' && { product: order.product, locale: order.checkoutLocale }),
+            ...(isPackProduct(order.product) && order.checkoutLocale && { product: order.product, locale: order.checkoutLocale }),
           })}`}>
             {t('Review your selection', '查看選擇的畫風', '選んだ絵柄を確認')}
           </a>
