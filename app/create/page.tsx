@@ -15,7 +15,7 @@ import { PackReplies, type PackDetails } from '@/src/components/studio/pack-repl
 import { isLocale } from '@/src/lib/locale'
 import { artDirections, featuredDirections } from '@/src/constants/art-directions'
 import { LANGUAGES, isValidLanguage } from '@/src/constants/languages'
-import { storageConfig } from '@/src/lib/config'
+import { emailSignInMode, storageConfig } from '@/src/lib/config'
 import type { Translate } from '@/src/lib/locale'
 import type { Language } from '@/src/types'
 
@@ -174,7 +174,7 @@ function PhotoPicker({ session, fresh, initialMedium }: { session: ReturnType<ty
             <Icon name="right" size={20}/>
           </Link>
         )}
-        {!isUploading && !uploadedImage && <div className="mt-5">
+        {!isUploading && !uploadedImage && (session.signedIn || emailSignInMode() !== 'off') && <div className="mt-5">
           <Link className="text-link" href="/characters">{t('Reuse a saved character', '使用已儲存的角色', '保存したキャラクターを使う', 'ใช้ตัวละครที่บันทึกไว้')}</Link>
         </div>}
         {!isUploading && !uploadedImage && (

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Icon } from '@/app/components/brand'
+import { useAvailability } from '@/app/components/availability'
 import { useLocale } from '@/app/components/locale-provider'
 import { featuredDirections } from '@/src/constants/art-directions'
 import type { Words } from '@/src/lib/studio/themes'
@@ -66,6 +67,7 @@ function Animation({ url, poster, label }: { url: string; poster: string; label:
 }
 
 export default function Samples() {
+  const { portraits } = useAvailability()
   const { t } = useLocale()
   const [motion, setMotion] = useState(true)
   const [index, setIndex] = useState(0)
@@ -108,7 +110,7 @@ export default function Samples() {
         {t('Save as an animated PNG. Some chat apps show only the first frame. Saving a file doesn’t add it to your LINE keyboard.',
           '儲存為動態 PNG。部分通訊軟體只會顯示第一張圖，儲存後不會自動加入 LINE 貼圖選單。',
           'アニメーションPNGで保存します。アプリによっては最初の画像だけが表示されます。LINEのスタンプ一覧には追加されません。')}
-      </p> : <Link href={'/create?new=1&art=' + selected.style} className="text-link mt-5">
+      </p> : portraits && <Link href={'/create?new=1&art=' + selected.style} className="text-link mt-5">
         {t('Try this style on my photo', '用我的照片試試這個畫風', '自分の写真でこの画風を試す')}<Icon name="right" />
       </Link>}
     </main>

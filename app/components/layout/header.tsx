@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { isLocale, siteLanguages } from '@/src/lib/locale'
 import { useLocale } from '../locale-provider'
 import { Brand, Icon } from '../brand'
+import { useAvailability } from '../availability'
 import { AuthButtons } from './auth-buttons'
 
 export function LanguagePicker() {
@@ -29,6 +30,7 @@ export function LanguagePicker() {
 
 export function Header() {
   const { t } = useLocale()
+  const { library } = useAvailability()
   const current = usePathname()
   const [open, setOpen] = useState(false)
   const nav = useRef<HTMLElement>(null)
@@ -78,12 +80,12 @@ export function Header() {
             ) : <Link href="/create">{t('Create', '製作貼圖', 'スタンプを作る')}</Link>}
             <Link href="/line">{t('My LINE images', '我的 LINE 圖片', 'LINE用の画像', 'รูปสำหรับ LINE')}</Link>
             <Link href="/pricing">{t('Pricing', '價格', '料金')}</Link>
-            {current !== '/' && !isLocale(current.slice(1)) &&
+            {(!library || (current !== '/' && !isLocale(current.slice(1)))) &&
               <Link href="/collection">{t('My album','我的相簿','マイアルバム')}</Link>}
-            <Link href="/history">{t('My stickers', '我的貼圖', 'マイスタンプ')}</Link>
+            {library && <Link href="/history">{t('My stickers', '我的貼圖', 'マイスタンプ')}</Link>}
           </div>
           <div className="wide-picker"><LanguagePicker /></div>
-          <AuthButtons />
+          {library && <AuthButtons />}
         </div>
       </nav>
     </header>

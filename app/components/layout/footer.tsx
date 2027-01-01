@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { hasLibrary } from '@/src/lib/config'
 import { Brand } from '../brand'
 import { getLocale } from '@/src/lib/server-locale'
 
@@ -8,7 +9,7 @@ export async function Footer() {
     <footer className="site-footer">
       <Brand />
       <nav aria-label={t('Footer', '頁尾', 'フッター')}>
-        <Link href="/gallery">{t('Gallery', '貼圖牆', 'ギャラリー')}</Link>
+        {hasLibrary() && <Link href="/gallery">{t('Gallery', '貼圖牆', 'ギャラリー')}</Link>}
         <Link href={`/${locale}#faq`}>{t('Help', '常見問題', 'ヘルプ')}</Link>
         <Link href="/terms">{t('Terms', '使用條款', '利用規約')}</Link>
         <Link href="/privacy">{t('Privacy', '隱私權', 'プライバシー')}</Link>
