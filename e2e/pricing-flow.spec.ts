@@ -16,6 +16,22 @@ const previewId = 'test-preview'
 const resultsUrl = `/create/results?generationId=${generationId}&selected=${previewId}&checkout=success`
 const packOrder = { orderId: 'order-1', previewId, styleName: 'Chibi' }
 
+test('reviewing an expired checkout restores the saved pack and local price', async ({ page }) => {
+  const orders = [{ ...packOrder, purchaseStatus: 'unpaid', isBound: true, product: 'deluxe',
+    checkoutLocale: 'ja', amount: 1480, currency: 'jpy', stickerCount: 24, redraws: 3 }]
+  await page.route(`**/api/generations/${generationId}/results`, route => route.fulfill({
+    json: { status: 'completed', packs: [], errors: [], orders },
+  }))
+  await page.route(`**/api/generations/${generationId}`, route => route.fulfill({ json: {
+    generation: { id: generationId, status: 'completed' }, checkoutAvailable: true, orders,
+    previews: [{ id: previewId, styleName: 'Chibi', previewUrl: '/art/previews/chibi.png' }],
+  } }))
+  await page.goto(`/create/results?generationId=${generationId}`)
+  await page.getByRole('link', { name: 'Review your selection' }).click()
+  await expect(page.getByRole('radio', { name: /デラックス.*1,480/ })).toBeChecked()
+  await page.getByRole('radio', { name: /ベーシック.*500/ }).check()
+})
+
 test('waits for payment confirmation and then shows sticker progress', async ({ page }) => {
   let confirmed = false
   await page.route(`**/api/generations/${generationId}/results`, route => route.fulfill({

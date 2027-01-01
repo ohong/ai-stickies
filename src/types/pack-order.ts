@@ -1,7 +1,9 @@
 import type { OrderProduct, PackCurrency } from '@/src/constants/pack-price'
+import type { Locale } from '@/src/lib/locale'
 
 export interface PackOrderStatus {
   product: OrderProduct
+  checkoutLocale: Locale
   stickerCount: number
   redraws: number
   currency: PackCurrency

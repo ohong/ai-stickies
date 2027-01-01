@@ -5,6 +5,7 @@ import { createAdminClient } from '../supabase/admin'
 import type { PackOrderStatus } from '@/src/types/pack-order'
 
 interface OrderRow extends Pick<PackOrderStatus, 'product' | 'currency' | 'amount' | 'redraws'> {
+  checkout_locale: PackOrderStatus['checkoutLocale']
   sticker_count: number
   id: string
   preview_id: string
@@ -53,7 +54,7 @@ async function purchaseStatus(order: OrderRow): Promise<PackOrderStatus['purchas
 export async function getPackOrders(generationId: string, userId: string): Promise<PackOrderStatus[]> {
   const { data } = await createAdminClient()
     .from('sticker_pack_orders')
-    .select('id, preview_id, product, currency, amount, sticker_count, redraws, stripe_session_id, paid_at, refunded_at, style_previews(style_name), generation_jobs(status, retry_started_at, requires_support)')
+    .select('id, preview_id, product, checkout_locale, currency, amount, sticker_count, redraws, stripe_session_id, paid_at, refunded_at, style_previews(style_name), generation_jobs(status, retry_started_at, requires_support)')
     .eq('generation_id', generationId)
     .eq('user_id', userId)
     .returns<OrderRow[]>()
@@ -66,6 +67,7 @@ export async function getPackOrders(generationId: string, userId: string): Promi
     return {
       orderId: order.id,
       product: order.product,
+      checkoutLocale: order.checkout_locale,
       stickerCount: order.sticker_count,
       redraws: order.redraws,
       currency: order.currency,

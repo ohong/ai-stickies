@@ -382,9 +382,13 @@ function ResultsContent() {
           <p>{styleLabel(t, order.styleName)} · {order.purchaseStatus === 'open'
             ? t('Checkout is still open.', '尚未完成結帳。', 'お支払いはまだ完了していません。')
             : t('Payment wasn’t completed.', '這筆付款沒有完成。', '決済は完了しませんでした。')}</p>
-          <Link className="text-link" href={`/create/styles?${new URLSearchParams({ generationId, selected: order.previewId })}`}>
+          {/* Load the checkout locale through the proxy, even when this browser uses another language. */}
+          <a className="text-link" href={`/create/styles?${new URLSearchParams({
+            generationId, selected: order.previewId,
+            ...(order.product !== 'legacy' && { product: order.product, locale: order.checkoutLocale }),
+          })}`}>
             {t('Review your selection', '查看選擇的畫風', '選んだ絵柄を確認')}
-          </Link>
+          </a>
         </div>
       ))}
       {failedOrders.map(order => {
