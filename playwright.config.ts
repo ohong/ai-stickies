@@ -36,6 +36,12 @@ export default defineConfig({
     env: {
       // Floating development tools cover the album actions on smaller phones.
       PLAYWRIGHT_TEST: '1',
+      // Browser tests intercept session, upload and generation requests.
+      NEXT_PUBLIC_SUPABASE_URL: 'https://placeholder.supabase.co',
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'placeholder',
+      SUPABASE_SECRET_KEY: 'placeholder',
+      IMAGE_PROVIDER: 'nano-banana-3',
+      FAL_API_KEY: 'placeholder',
       NEXT_PUBLIC_LINE_LIFF_ID: process.env.NEXT_PUBLIC_LINE_LIFF_ID,
       NEXT_PUBLIC_EMAIL_SIGN_IN: process.env.NEXT_PUBLIC_EMAIL_SIGN_IN,
     },

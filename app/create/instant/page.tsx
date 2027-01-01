@@ -5,6 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Icon } from '@/app/components/brand'
+import { useAvailability } from '@/app/components/availability'
 import { useLocale } from '@/app/components/locale-provider'
 import { Camera } from '@/src/components/studio/camera'
 import { CutoutDialog, type PhotoCut } from '@/src/components/studio/cutout-dialog'
@@ -40,6 +41,7 @@ async function loadSample(id: string) {
 function Maker({ sample, restore, theme }: { sample: string; restore: string; theme: string }) {
   const { t } = useLocale()
   const query = useSearchParams()
+  const { portraits } = useAvailability()
   const [state, setState] = useState<'loading' | 'error' | 'large' | 'pixels' | 'idle'>(
     sample || restore ? 'loading' : 'idle'
   )
@@ -289,7 +291,7 @@ function Maker({ sample, restore, theme }: { sample: string; restore: string; th
           )}
         </>
       )}
-      {state !== 'loading' && (
+      {portraits && state !== 'loading' && (
         <div className="pack-offer">
           {t('Want an illustrated version?', '也想試試手繪風？', 'イラストにもしてみる？')}{' '}
           <Link href="/create?new=1" className="text-link">

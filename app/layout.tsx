@@ -6,8 +6,9 @@ import { Agentation } from './agentation'
 import { LineProvider } from './components/line-account'
 import { lineChannel } from '@/src/lib/line-channel'
 import { LocaleProvider } from './components/locale-provider'
-import { getAppUrl, isStripeCheckoutConfigured } from '@/src/lib/config'
-import { getLocale } from '@/src/lib/server-locale'
+import { Availability } from './components/availability'
+import { getAppUrl, hasLibrary, hasPortraits, isStripeCheckoutConfigured } from '@/src/lib/config'
+import { cutoutDescription, getLocale } from '@/src/lib/server-locale'
 import { getPackPrice, packName, PACK_PRODUCTS } from '@/src/constants/pack-price'
 
 const display = Fredoka({ variable: '--display', subsets: ['latin'] })
@@ -21,7 +22,7 @@ const appUrl = getAppUrl()
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getLocale()
   const title = t('AI Stickies | Make stickers for LINE', 'AI Stickies | 自製 LINE 貼圖', 'AI Stickies | LINE で使えるスタンプ作り')
-  const description = t(
+  const description = !hasPortraits() ? cutoutDescription(t) : t(
     'Make eight replies for LINE from one photo. Try a free AI portrait, 100 themes and editable messages. Send images or export a set for LINE review.',
     '從一張照片製作 8 張 LINE 日常回覆。免費試畫專屬角色，搭配 100 款主題和自訂文字。可傳送圖片或匯出貼圖組送審。',
     '写真1枚からLINEで使える8つの返事を作ろう。無料のAI似顔絵、100種類のテーマと好きな言葉で、画像を送ったりLINE審査用のセットを作れます。',
@@ -38,12 +39,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const { locale, t } = await getLocale()
+  const portraits = hasPortraits()
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'SoftwareApplication',
     name: 'AI Stickies', applicationCategory: 'DesignApplication', url: appUrl, operatingSystem: 'Web',
     offers: [
-      { '@type': 'Offer', name: t('AI portrait', 'AI 角色', 'AI似顔絵', 'ภาพวาด AI'), price: '0', priceCurrency: getPackPrice('personal', locale).currency.toUpperCase() },
-      ...(isStripeCheckoutConfigured() ? PACK_PRODUCTS.map(id => {
+      { '@type': 'Offer', name: t('Photo stickers', '照片貼圖', '写真スタンプ', 'สติกเกอร์รูปถ่าย'), price: '0', priceCurrency: getPackPrice('personal', locale).currency.toUpperCase() },
+      ...(portraits && isStripeCheckoutConfigured() ? PACK_PRODUCTS.map(id => {
         const { currency, amount } = getPackPrice(id, locale)
         return { '@type': 'Offer', name: packName(t, id), price: currency === 'jpy' ? amount : amount / 100, priceCurrency: currency.toUpperCase() }
       }) : []),
@@ -54,7 +56,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body className="antialiased">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
         <LocaleProvider initial={locale}>
-          <LineProvider account={lineChannel()?.id ?? null}>{children}</LineProvider>
+          <Availability value={{ library: hasLibrary(), portraits }}>
+            <LineProvider account={lineChannel()?.id ?? null}>{children}</LineProvider>
+          </Availability>
         </LocaleProvider>
         {process.env.VERCEL === '1' && <Usage />}
         {process.env.PLAYWRIGHT_TEST !== '1' && <Agentation />}

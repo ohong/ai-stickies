@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { useAvailability } from '@/app/components/availability'
 import { useLocale } from '@/app/components/locale-provider'
 import { Header } from '@/app/components/layout/header'
 import { Icon, Mascot } from '@/app/components/brand'
@@ -241,6 +242,7 @@ function Actions({ setView }: { setView: (view: View) => void }) {
 }
 
 export default function Collection() {
+  const { library } = useAvailability()
   const { t } = useLocale()
   const [items, setItems] = useState<SavedSticker[]>()
   const [query, setQuery] = useState('')
@@ -344,10 +346,10 @@ export default function Collection() {
             <Icon name="mail" size={18} />
             {t('Open a gift', '開啟禮物', 'ギフトを開く', 'เปิดของขวัญ')}
           </Link>
-          <Link className="studio-tool" href="/history">
+          {library && <Link className="studio-tool" href="/history">
             <Icon name="album" size={18} />
             {t('AI packs & purchases', 'AI 貼圖組與購買紀錄', 'AIセットと購入履歴')}
-          </Link>
+          </Link>}
         </div>
         {error && (
           <p role="alert">

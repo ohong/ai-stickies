@@ -6,6 +6,10 @@ Turn a photo into eight editable stickers for LINE. Try a [sample pack](https://
 - Share transparent images in LINE or prepare a set for [LINE Creators Market](docs/LINE_SPECS.md). [Set up LIFF](docs/LINE_INTEGRATION.md) to open individual images or a set of eight in the LINE browser. LINE controls review and installation in its sticker keyboard.
 - Keep an album in your browser, make a gift file, save printable sheets, and export wallpapers. Download copies before clearing browser data. Signed-in users can reuse their saved AI characters.
 
+## Run locally
+
+Run `bun install --frozen-lockfile` and `bun run dev`, then open [localhost:3000](http://localhost:3000). Without service credentials, use the photo cutout editor, sample sets and browser album. The three Supabase settings enable the online library. Add the selected image provider’s credentials for AI portraits. See [setup](docs/SETUP.md) before enabling sales.
+
 ## Tech Stack
 
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS 4

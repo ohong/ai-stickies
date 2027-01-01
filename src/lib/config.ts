@@ -1,31 +1,5 @@
 // Environment configuration with type safety and defaults
 
-function requireEnv(name: string): string {
-  // In browser/client environment, use the value injected at build time
-  // NEXT_PUBLIC_* vars are replaced by Next.js
-  if (typeof window !== 'undefined') {
-    // Client-side: env vars are injected at build time
-    return process.env[name] || ''
-  }
-
-  // Server-side: read from actual process.env
-  const value = process.env[name]
-  if (!value) {
-    // During build time, env vars may not be available
-    // Return empty string to allow build to complete
-    if (process.env.NODE_ENV === 'production') {
-      console.warn(`Warning: Missing environment variable: ${name}`)
-      return ''
-    }
-    // In development, throw for immediate feedback (server-side only)
-    if (process.env.NODE_ENV === 'development') {
-      throw new Error(`Missing required environment variable: ${name}`)
-    }
-    return ''
-  }
-  return value
-}
-
 function optionalEnv(name: string, defaultValue: string): string {
   return process.env[name] ?? defaultValue
 }
@@ -50,9 +24,17 @@ export const appConfig = {
 
 // Supabase configuration
 export const supabaseConfig = {
-  url: requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
-  anonKey: requireEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
+  url: process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
+  anonKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
   serviceRoleKey: process.env.SUPABASE_SECRET_KEY ?? '',
+}
+
+export function hasLibrary() {
+  return Boolean(supabaseConfig.url && supabaseConfig.anonKey && supabaseConfig.serviceRoleKey)
+}
+
+export function hasPortraits() {
+  return hasLibrary() && hasImageCredentials()
 }
 
 export function emailSignInMode() {
